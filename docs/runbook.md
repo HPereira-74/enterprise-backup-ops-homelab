@@ -273,7 +273,7 @@ Designing reliable infrastructure within tight physical limits is a core systems
 
 * **Phase 6  `[YYYY-MM-DD]`:** `[Record Python version, data collection method, and link/screenshot of daily_backup_report.html]`
 
-## 7. Formal Incident Reports & Troubleshooting Log 
+## 7. Formal Incident Reports & Troubleshooting Log
 
 > Document both **real accidental errors** encountered during setup and the **controlled failures** executed in Phase 5.
 
