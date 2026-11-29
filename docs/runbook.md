@@ -1,6 +1,6 @@
 # Enterprise Backup Operations, Incident Response & Automation Lab
 
-> **Author:** 
+> **Author:**
 >
 > Hugo Pereira
 >
@@ -22,13 +22,13 @@ Rather than running isolated tool demos, this lab simulates real day-to-day **Ba
 
 ### Enterprise Platform Mapping
 
-| Platform | Lab Implementation / Architectural Equivalent | 
-| ----- | ----- | 
-| **Veeam Backup & Replication** | Directly deployed  `VEEAM01` managing Windows & Linux Agent backups, VSS application-aware processing, and granular AD/file recovery. | 
-| **Rubrik** | API/script-driven operational reporting, immutable backup protection, and policy-based retention (SLA-style thinking). | 
-| **IBM Storage Protect (Spectrum Protect)** | Strict storage-pool tiering (primary disk repository + secondary S3 offsite copy), retention governance, and capacity planning. | 
-| **NetApp / Active IQ** | Proactive storage capacity/health telemetry, threshold alerting (warning above 80% utilization), and snapshot/recovery validation. | 
-| **Kasten K10** | Planned as **Post-Application Extension (Phase 7)** for cloud-native Kubernetes stateful DR. | 
+| Platform | Lab Implementation / Architectural Equivalent |
+| ----- | ----- |
+| **Veeam Backup & Replication** | Directly deployed  `VEEAM01` managing Windows & Linux Agent backups, VSS application-aware processing, and granular AD/file recovery. |
+| **Rubrik** | API/script-driven operational reporting, immutable backup protection, and policy-based retention (SLA-style thinking). |
+| **IBM Storage Protect (Spectrum Protect)** | Strict storage-pool tiering (primary disk repository + secondary S3 offsite copy), retention governance, and capacity planning. |
+| **NetApp / Active IQ** | Proactive storage capacity/health telemetry, threshold alerting (warning above 80% utilization), and snapshot/recovery validation. |
+| **Kasten K10** | Planned as **Post-Application Extension (Phase 7)** for cloud-native Kubernetes stateful DR. |
 
 ## 2. Capacity Planning & Hardware Constraints
 
@@ -77,28 +77,31 @@ Designing reliable infrastructure within tight physical limits is a core systems
 
 ### Core Weekend Lab Inventory (4 VMs)
 
-| Hostname | Operating System | Role / Purpose | Folder in `D:\VMWARE\VM\`| Domain / Security Zone | vCPU | RAM | Disk (Thin) | Static IP | Status | 
-| ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | 
-| `DC01`| Windows Server 2025 Datacenter Eval | AD DS + DNS - Mission-critical Windows workload (VSS & AD recovery target) | `Windows Server VM`| `lab.internal` (DC) | 2 | 2.5 GB *(4 GB setup)* | 40 GB | `192.168.74.10`| ✅ | 
+| Hostname | Operating System | Role / Purpose | Folder in `D:\VMWARE\VM\`| Domain / Security Zone | vCPU | RAM | Disk (Thin) | Static IP | Status |
+| ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- |
+| `DC01`| Windows Server 2025 Datacenter Eval | AD DS + DNS - Mission-critical Windows workload (VSS & AD recovery target) | `Windows Server VM`| `lab.internal` (DC) | 2 | 2.5 GB *(4 GB setup)* | 40 GB | `192.168.74.10`| ✅ |
 | `VEEAM01`| Windows Server 2025 Standard Eval | Veeam Backup & Replication v13.1.2.57 Server (Central console, scheduler, Explorers) | `Veeam VM`| **WORKGROUP** *(Isolated)* | 2 | 6.06 GB *(6208 MB)* | 100 GB OS *(60 GB C: + 40 GB unallocated)* + 80 GB D: *(VeeamData)* | `192.168.74.20`| ✅ |
-| `REPO01`| Ubuntu 24.04 LTS Server | Hardened Linux Backup Repo (Immutable XFS) + MinIO S3 (Object Lock) | `REPO01`| Standalone (Linux) | 2 | 1.5 GB | 20 GB OS + 50 GB XFS (/backups) + 30 GB XFS (/mnt/minio) | `192.168.74.30`| ✅ | 
-| `LINUX01`| Ubuntu 24.04 LTS Server | Linux App/Data Workload (Protected by Veeam Agent for Linux) | `LINUX01`| Standalone (Linux) | 1 | 1 GB | 20 GB | `192.168.74.40`| ⬜ | 
+| `REPO01`| Ubuntu 24.04 LTS Server | Hardened Linux Backup Repo (Immutable XFS) + MinIO S3 (Object Lock) | `REPO01`| Standalone (Linux) | 2 | 1.5 GB | 20 GB OS + 50 GB XFS (/backups) + 30 GB XFS (/mnt/minio) | `192.168.74.30`| ✅ |
+| `LINUX01`| Ubuntu 24.04 LTS Server | Linux App/Data Workload (Protected by Veeam Agent for Linux) | `LINUX01`| Standalone (Linux) | 1 | 1 GB | 20 GB | `192.168.74.40`| ⬜ |
 
 ### Security & Access-Control Architecture
 
 **Architectural Isolation & Dual-Tier Immutability**
+
 * **Zero-Trust Backup Plane:** `VEEAM01` is intentionally kept in an isolated **WORKGROUP** (outside `lab.internal`) with unique local credentials so a compromised *Domain Admin* account cannot log into the backup server or delete restore points.
 * **Workload vs. Repository Separation:** `LINUX01` is backed up to `REPO01`—never backing up a repository onto itself.
 * **Dual-Tier Immutability (3-2-1-1-0):** Primary backups land on `REPO01`'s dedicated 50 GB XFS volume (`/backups`, `Fast Clone`, 7-day Linux immutability). Secondary copies target **MinIO AIStor Free** (single-node license, replacing the archived legacy MinIO CE) with **S3 Object Lock** on an isolated 30 GB XFS volume (`/dev/sdc1` → `/mnt/minio`), served over HTTPS (TLS 1.2) using a 4096-bit OpenSSL SAN certificate (`DNS:repo01.lab.internal`, `DNS:repo01`, `IP:192.168.74.30`) trusted in `VEEAM01`'s `Cert:\LocalMachine\Root` store.
 * **Lab vs. Production Trade-off Note:** Co-locating MinIO S3 on `REPO01` (on a separate virtual disk) is a deliberate 16 GB host RAM optimization to avoid running a 5th VM. In enterprise production, the secondary S3 Object Lock tier always resides in a physically separate fault domain, datacenter, or cloud region (e.g., AWS S3, Wasabi, or dedicated offsite object storage).
 
 **Implemented IAM & Access Controls (Phases 1 – 2.4)**
+
 * **Active Directory Identity Separation (`DC01`):** Separated standard users, security groups (`GRP_Finance`, `GRP_IT_Ops`), and the dedicated backup service account (`svc_veeam_backup`) into structured `LabCorp` OUs.
 * **Privileged Account Hardening (`VEEAM01`):** Replaced default local admin usage with a dedicated `veeamadmin` account and disabled the built-in Windows `Administrator` (`SID -500`) account.
 * **Hardened Repository Access Lock (`REPO01`):** Registered `REPO01` via single-use `veeamrepo` credentials, then permanently revoked `veeamrepo` from `sudo`, deleted the UFW port `22/tcp` rule, disabled both `ssh.socket` and `ssh.service`, and restricted the MinIO Web Console strictly to loopback (`127.0.0.1:9001`).
 * **S3 Object Storage IAM (`REPO01` MinIO):** Provisioned a dedicated S3 service account (`svc_minio_veeam`) bound to an AWS-compatible least-privilege JSON IAM policy (`veeam-s3-copy-policy`) scoped strictly to `veeam-s3-copy` and `veeam-s3-copy/*` (bucket creation, deletion, list-all-buckets, and admin APIs denied—verified via `AccessDenied` on Veeam auto-provisioning).
 
 **Planned Zero-RAM IAM Controls (Phases 4 & 6)**
+
 * **Veeam RBAC, MFA & Four-Eyes Authorization (`VEEAM01` — Phase 4):** Enable TOTP MFA on `veeamadmin`, create a least-privilege `veeam_operator` account (`Veeam Backup Operator` role—monitor/run/restore only, no delete rights), and enable **Four-Eyes Authorization** for destructive backup/immutability actions.
 * **Scoped Automation Identity (Phase 6):** Execute the Python Daily Health Report using a dedicated read-only `veeam_viewer` (`Veeam Backup Viewer`) account rather than interactive admin credentials.
 
@@ -106,12 +109,12 @@ Designing reliable infrastructure within tight physical limits is a core systems
 
 ### Backup Types Reference & Lab Comparison
 
-| Backup Type | How It Works | Storage Footprint | Restore Speed | Used in This Lab? | 
-| ----- | ----- | ----- | ----- | ----- | 
-| **Active Full** | Reads all data from source and writes a complete standalone `.vbk` file. | High | Fastest (1 file) | Yes - initial seed + periodic baseline | 
-| **Forward Incremental** | Captures only blocks changed since the *previous* backup  `.vib`. | Lowest | Moderate  `.vbk` + `.vib` chain) | Yes - daily jobs for `DC01` & `LINUX01`| 
-| **Synthetic Full** | Synthesizes a new `.vbk` directly on the repository using existing blocks-zero production impact (near-instant on XFS *Fast Clone*). | Low *(with XFS Reflink)* | Fast | Yes - weekly synthetic full on `REPO01`| 
-| **Differential** | Captures all blocks changed since the last *Full* backup (grows daily until next Full). | Medium–High | Fast (Full + latest Diff) | Documented for comparison (classic SQL/IBM model) | 
+| Backup Type | How It Works | Storage Footprint | Restore Speed | Used in This Lab? |
+| ----- | ----- | ----- | ----- | ----- |
+| **Active Full** | Reads all data from source and writes a complete standalone `.vbk` file. | High | Fastest (1 file) | Yes - initial seed + periodic baseline |
+| **Forward Incremental** | Captures only blocks changed since the *previous* backup  `.vib`. | Lowest | Moderate  `.vbk` + `.vib` chain) | Yes - daily jobs for `DC01` & `LINUX01`|
+| **Synthetic Full** | Synthesizes a new `.vbk` directly on the repository using existing blocks-zero production impact (near-instant on XFS *Fast Clone*). | Low *(with XFS Reflink)* | Fast | Yes - weekly synthetic full on `REPO01`|
+| **Differential** | Captures all blocks changed since the last *Full* backup (grows daily until next Full). | Medium–High | Fast (Full + latest Diff) | Documented for comparison (classic SQL/IBM model) |
 
 ### 3-2-1-1-0 Rule Implementation
 
@@ -235,21 +238,21 @@ Designing reliable infrastructure within tight physical limits is a core systems
 
 > Tracks every controlled infrastructure modification with rollback planning-mirroring enterprise change-management policies.
 
-| Change ID | Date | Target VM | Change Description | Rollback Plan | Status | 
-| ----- | ----- | ----- | ----- | ----- | ----- | 
-| `CHG-001`| `2026-11-22`| `DC01`| Assign static IP `192.168.74.10`, rename to `DC01`, install AD DS + DNS + RSAT, promote to `lab.internal`Root DC | Revert to clean OS install | ✅ Complete | 
-| `CHG-002`| `2026-11-22`| `DC01`| Create `LabCorp`OU structure, test users, `svc_veeam_backup`, security groups, Reverse DNS zone  `74.168.192.in-addr.arpa`, and static `A`/`PTR`records; reduce RAM to 2.5 GB | Revert to `Phase1.1_Clean_DC01_Promoted`snapshot | ✅ Complete | 
-| `CHG-003`| `2026-11-22`| `REPO01`| Deploy Ubuntu 24.04 LTS  `192.168.74.30`, GPT-partition `/dev/sdb`, format `/dev/sdb1`XFS  `bsize=4096, reflink=1, crc=1`, mount via UUID at `/backups` `noatime`, create `veeamrepo` `chmod 700`, temp `sudo`, enable UFW  `22`, `6162`, `2500:3300/tcp`, verify NTP sync | Restore `/etc/fstab.bak`or revert to `Phase2.2_REPO01_XFS_Ready`snapshot | ✅ Complete | 
-| `CHG-004` | `2026-11-23` | `VEEAM01` | Deploy Windows Server 2025 Standard Eval in isolated Workgroup (`192.168.74.20`, 6208 MB RAM), harden admin (`veeamadmin` active, `-500` disabled), add 80 GB thin `D:` (`VeeamData`), apply Defender KB1999 exclusions, and install Veeam B&R v13.1.2.57 on `D:` | Executed once: reverted to `Phase2.3_VEEAM01_PreInstall_DualDisk` after host crash | ✅ Complete | 
-| `CHG-005` | `2026-11-26` | `REPO01` & `VEEAM01` | Tune `VEEAM01` (`ServicesPipeTimeout=180000`, 15 unused Veeam v13 plugins set to `Manual`, temp 8 GB→6208 MB RAM reset, local `hosts` & Root CA trust); register `REPO01-Hardened-XFS` (7-day immutability, XFS Fast Clone, UFW `6160/tcp`); attach 30 GB thin `/dev/sdc`→`/mnt/minio` (XFS via UUID), deploy MinIO AIStor Free (HTTPS SAN TLS, Object Lock bucket `veeam-s3-copy`, scoped JSON IAM policy `veeam-s3-copy-policy` for `svc_minio_veeam`, UFW `9000/tcp`) and register `REPO01-MinIO-S3-Immutable`; execute final hardening lock (revoke `veeamrepo` `sudo`, delete UFW port `22`, disable `ssh.socket` + `ssh.service`) | VMware local console / `/etc/fstab.bak.phase24` / revert to `Phase2.2_REPO01_XFS_Ready` & `Phase2.3` snapshots | ✅ Complete | 
+| Change ID | Date | Target VM | Change Description | Rollback Plan | Status |
+| ----- | ----- | ----- | ----- | ----- | ----- |
+| `CHG-001`| `2026-11-22`| `DC01`| Assign static IP `192.168.74.10`, rename to `DC01`, install AD DS + DNS + RSAT, promote to `lab.internal`Root DC | Revert to clean OS install | ✅ Complete |
+| `CHG-002`| `2026-11-22`| `DC01`| Create `LabCorp`OU structure, test users, `svc_veeam_backup`, security groups, Reverse DNS zone  `74.168.192.in-addr.arpa`, and static `A`/`PTR`records; reduce RAM to 2.5 GB | Revert to `Phase1.1_Clean_DC01_Promoted`snapshot | ✅ Complete |
+| `CHG-003`| `2026-11-22`| `REPO01`| Deploy Ubuntu 24.04 LTS  `192.168.74.30`, GPT-partition `/dev/sdb`, format `/dev/sdb1`XFS  `bsize=4096, reflink=1, crc=1`, mount via UUID at `/backups` `noatime`, create `veeamrepo` `chmod 700`, temp `sudo`, enable UFW  `22`, `6162`, `2500:3300/tcp`, verify NTP sync | Restore `/etc/fstab.bak`or revert to `Phase2.2_REPO01_XFS_Ready`snapshot | ✅ Complete |
+| `CHG-004` | `2026-11-23` | `VEEAM01` | Deploy Windows Server 2025 Standard Eval in isolated Workgroup (`192.168.74.20`, 6208 MB RAM), harden admin (`veeamadmin` active, `-500` disabled), add 80 GB thin `D:` (`VeeamData`), apply Defender KB1999 exclusions, and install Veeam B&R v13.1.2.57 on `D:` | Executed once: reverted to `Phase2.3_VEEAM01_PreInstall_DualDisk` after host crash | ✅ Complete |
+| `CHG-005` | `2026-11-26` | `REPO01` & `VEEAM01` | Tune `VEEAM01` (`ServicesPipeTimeout=180000`, 15 unused Veeam v13 plugins set to `Manual`, temp 8 GB→6208 MB RAM reset, local `hosts` & Root CA trust); register `REPO01-Hardened-XFS` (7-day immutability, XFS Fast Clone, UFW `6160/tcp`); attach 30 GB thin `/dev/sdc`→`/mnt/minio` (XFS via UUID), deploy MinIO AIStor Free (HTTPS SAN TLS, Object Lock bucket `veeam-s3-copy`, scoped JSON IAM policy `veeam-s3-copy-policy` for `svc_minio_veeam`, UFW `9000/tcp`) and register `REPO01-MinIO-S3-Immutable`; execute final hardening lock (revoke `veeamrepo` `sudo`, delete UFW port `22`, disable `ssh.socket` + `ssh.service`) | VMware local console / `/etc/fstab.bak.phase24` / revert to `Phase2.2_REPO01_XFS_Ready` & `Phase2.3` snapshots | ✅ Complete |
 
 ### Measured Disaster Recovery (RPO / RTO) Matrix
 
-| Recovery Drill | Target Workload | Backup Type Used | Target RPO | Measured RTO | Verification Method | Status | 
-| ----- | ----- | ----- | ----- | ----- | ----- | ----- | 
-| Immutability Tamper Test | `REPO01` `/backups` | Hardened XFS  `chattr +i` | N/A | Blocked  `0s` | CLI `rm`denied + `lsattr`output | ⬜ | 
-| Granular AD User Restore | `DC01` `lab.internal` | App-Aware (VSS) Incremental | `24h`| `[X min Y sec]`| `Get-ADUser`+ `GRP_Finance`membership verified | ⬜ | 
-| Linux Data Directory Restore | `LINUX01` `/srv/appdata` | Veeam Agent for Linux | `24h`| `[X min Y sec]`| `sha256sum`match before/after | ⬜ | 
+| Recovery Drill | Target Workload | Backup Type Used | Target RPO | Measured RTO | Verification Method | Status |
+| ----- | ----- | ----- | ----- | ----- | ----- | ----- |
+| Immutability Tamper Test | `REPO01` `/backups` | Hardened XFS  `chattr +i` | N/A | Blocked  `0s` | CLI `rm`denied + `lsattr`output | ⬜ |
+| Granular AD User Restore | `DC01` `lab.internal` | App-Aware (VSS) Incremental | `24h`| `[X min Y sec]`| `Get-ADUser`+ `GRP_Finance`membership verified | ⬜ |
+| Linux Data Directory Restore | `LINUX01` `/srv/appdata` | Veeam Agent for Linux | `24h`| `[X min Y sec]`| `sha256sum`match before/after | ⬜ |
 
 ### Phase Execution Notes
 
@@ -315,10 +318,10 @@ Designing reliable infrastructure within tight physical limits is a core systems
 
 ### Organic Troubleshooting Log (Real Issues Hit During Lab Build)
 
-| Date | Phase / VM | Symptom / Error | Root Cause | Fix Applied | Lesson Learned | 
-| ----- | ----- | ----- | ----- | ----- | ----- | 
-| `2026-11-22`| Phase 1 / `DC01`| `Add-DnsServerForwarder`not recognized as a cmdlet | `RSAT-DNS-Server`management tools were not installed alongside `AD-Domain-Services`| Installed via `Install-WindowsFeature -Name RSAT-DNS-Server`| Always verify RSAT management modules separately when scripting Windows Server roles. | 
-| `2026-11-22`| Phase 1 / `DC01`| `WIN32 1722`(RPC server unavailable) when querying DNS forwarders | `DNS`Server role was missing  `Available`instead of `Installed` after promotion | Ran `Install-WindowsFeature -Name DNS`; confirmed AD-integrated `lab.internal`and `_msdcs.lab.internal`zones loaded automatically | `WIN32 1722`on local management cmdlets indicates the underlying service is stopped, missing, or unreachable via RPC-always check `Get-WindowsFeature`and `Get-Service`first. | 
+| Date | Phase / VM | Symptom / Error | Root Cause | Fix Applied | Lesson Learned |
+| ----- | ----- | ----- | ----- | ----- | ----- |
+| `2026-11-22`| Phase 1 / `DC01`| `Add-DnsServerForwarder`not recognized as a cmdlet | `RSAT-DNS-Server`management tools were not installed alongside `AD-Domain-Services`| Installed via `Install-WindowsFeature -Name RSAT-DNS-Server`| Always verify RSAT management modules separately when scripting Windows Server roles. |
+| `2026-11-22`| Phase 1 / `DC01`| `WIN32 1722`(RPC server unavailable) when querying DNS forwarders | `DNS`Server role was missing  `Available`instead of `Installed` after promotion | Ran `Install-WindowsFeature -Name DNS`; confirmed AD-integrated `lab.internal`and `_msdcs.lab.internal`zones loaded automatically | `WIN32 1722`on local management cmdlets indicates the underlying service is stopped, missing, or unreachable via RPC-always check `Get-WindowsFeature`and `Get-Service`first. |
 | `2026-11-22`| Phase 1 / `DC01`| `dcdiag /q`reported `DC01 failed test DFSREvent`| One-time startup warning (Event ID `6016`, Error `1355` logged before the DNS Server role was installed | Checked `net share` `SYSVOL`/`NETLOGON`present), inspected `DFS Replication`event log timestamp, and ran `dcdiag /test:dns`(all PASS) | Never panic on a `dcdiag`alert without checking event timestamps-transient boot errors stay flagged in `DFSREvent`for 24 hours even after full recovery. |
 | `2026-11-23` | Phase 1 / `DC01` | Realized `DC01` was installed with Windows Server 2025 **Datacenter** Eval instead of Standard Eval | Selected Datacenter Eval during initial ISO setup | Verified full functional parity for AD DS, DNS, VSS, and Veeam Agent backups; retained `DC01` without rebuild and updated inventory | Standard vs. Datacenter Eval differs in hypervisor VM licensing density, not core AD/VSS backup behavior-verify impact before rebuilding healthy systems. |
 | `2026-11-23` | Phase 2.3 / `VEEAM01` | Two administrator accounts appeared on sign-in screen (`Administrator` and `administrator`) | Typo local account `administratror` (`SID -1000`) existed alongside built-in `Administrator` (`SID -500`), both in local `Administrators` | Audited via `Get-LocalUser`/`Get-LocalGroupMember`, switched to dedicated `veeamadmin`, verified admin login, and disabled built-in `Administrator` (`-500`) | Windows usernames are case-insensitive; always inspect `Name`, `FullName`, and `SID` in PowerShell, and disable the well-known `-500` account as a hardening control. |
