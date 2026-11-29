@@ -12,7 +12,10 @@
   * Instant Recovery cache: `D:\IRCache`
   * Default Backup Repository: `D:\Backup` (80 GB capacity)
 * **Local Name Resolution (`C:\Windows\System32\drivers\etc\hosts`):**
-  * `192.168.74.30 repo01.lab.internal repo01` (keeps repository resolution working even when `DC01` is powered off).
+  * `192.168.74.30 repo01.lab.internal repo01`
+  * `192.168.74.40 linux01.lab.internal linux01` *(keeps agent management working while `DC01` is powered off)*
+* **Registered Protection Groups:**
+  * **`PG-Linux-Production`:** Individual computers | Member: `linux01.lab.internal` (`192.168.74.40`) | Distribution Server: `VEEAM01` | Auto-install/auto-update enabled, auto-reboot disabled | Status: `Online`, Backup agent: `Installed` (`v13.1.2.11`).
 * **Windows SCM & Antivirus Tuning:**
   * `HKLM:\SYSTEM\CurrentControlSet\Control\ServicesPipeTimeout` = `180000` (DWORD, milliseconds).
   * Microsoft Defender KB1999 exclusions applied via `Add-MpPreference` across `D:\Program Files\Veeam`, `D:\VBRCatalog`, `D:\IRCache`, `C:\Program Files\Veeam`, `C:\Program Files (x86)\Veeam`, `C:\Program Files\Common Files\Veeam`, `C:\Program Files (x86)\Common Files\Veeam`, `C:\Program Files\PostgreSQL`, `C:\ProgramData\Veeam`, `C:\Windows\Veeam`, `C:\Windows\Temp\VeeamBackup`, `C:\Windows\Temp\VeeamBackupTemp`; Real-Time Protection confirmed enabled.
@@ -51,7 +54,35 @@
   * SSH permanently disabled (Ubuntu 24.04 socket-activation hardening): both `ssh.socket` and `ssh.service` are `inactive` and `disabled`. Admin access is VMware Workstation local console only.
   * Verified from `VEEAM01` (`Test-NetConnection repo01.lab.internal`): Port `22` = `False`, `6160` = `True`, `6162` = `True`, `9000` = `True`.
 
-## 3. VMware Workstation Cold Snapshot Catalog
+## 3. LINUX01 (`192.168.74.40` — Ubuntu 26.04.1 LTS Server, Standalone)
+
+* **Hardware, OS & Kernel:**
+  * VM Path: `D:\VMWARE\VM\LINUX01` | `1 vCPU`, `1536 MB` (`1.5 GB`) RAM, `20 GB` thin split VMDK (`/dev/sda`).
+  * OS: `Ubuntu 26.04.1 LTS` | Active Kernel: `Linux 7.0.0-44-generic` | Time Zone: `Europe/Lisbon (WET, +0000)` (NTP synced).
+  * Filesystem & Swap: `/dev/sda2` `ext4` (`20G`, non-LVM, mounted at `/`) + `/swap.img` (`1.0 GiB`, `chmod 600`).
+  * Local Name Resolution (`/etc/hosts`): static mappings for `dc01` (`.10`), `veeam01` (`.20`), `repo01` (`.30`), and `linux01` (`.40`) under `lab.internal`.
+* **Production Workload (Nginx + `/srv/appdata`):**
+  * Web Server: `nginx/1.28.3 (Ubuntu)` | Site Config: `/etc/nginx/sites-available/labcorp-portal` (enabled via `/etc/nginx/sites-enabled/labcorp-portal`; `default` removed) | Web Root: `/var/www/labcorp-portal/index.html` (`HTTP/1.1 200 OK` on `80/tcp`).
+  * Protected Data Path: `/srv/appdata/{config,db,exports}` | Ownership: `sysadmin:www-data` | Permissions: directories `drwxr-s---` (`2750`, `setgid`), files `-rw-r-----` (`640`).
+  * SQLite Dataset: `/srv/appdata/db/labcorp_ops.db` (`PRAGMA integrity_check` = `ok`; `protected_assets` table with 4 rows exported to `/srv/appdata/exports/protected_assets.csv`).
+* **Independent SHA-256 Baseline Manifest (`/home/sysadmin/appdata_baseline.sha256`, `chmod 444`):**
+  * `f488b84d9be3ec76fd1a22ddfddbc5cb18caea74747254e13fed196195039bcc  /srv/appdata/config/app.conf`
+  * `34007c9e2b0d3f948e16c3bc564ff9399c1f91c65a383ad6cf94ed81597a40f5  /srv/appdata/config/retention_policy.json`
+  * `6b20d99705394af8fe070b76d3c43f1ba923bb4faba944a4daf8f6ed5cdf9998  /srv/appdata/db/labcorp_ops.db`
+  * `554160ef0b728f5bce18e7f6b34484963d23dd694bf4df0045b4e2e3620b3b38  /srv/appdata/exports/protected_assets.csv`
+* **UFW Firewall Rules (Default Deny Incoming, Allow Outgoing):**
+  * `22/tcp` from `192.168.74.0/24` (Lab SSH Admin & Veeam Push)
+  * `80/tcp` from `192.168.74.0/24` (LabCorp Nginx HTTP)
+  * `6160/tcp` from `192.168.74.20` (Veeam Installer Service from `VEEAM01`)
+  * `6162/tcp` from `192.168.74.0/24` (Veeam Transport / Data Mover)
+  * `2500:3300/tcp` from `192.168.74.0/24` (Veeam Data Transfer Channels)
+* **Veeam Agent for Linux & Kernel Modules:**
+  * Protection Group: `PG-Linux-Production` (`VEEAM01`) | Agent CLI Version: `v13.1.2.11`.
+  * Installed `.deb` Packages: `veeam` (`13.1.2.11`), `veeam-libs` (`13.1.2.11`), `blksnap` (`13.1.2.11`), `veeamdeployment` (`13.1.2.57`), `veeamtransport` (`13.1.2.57`), plus prerequisite `linux-headers-7.0.0-44-generic`, `dkms`, `build-essential`.
+  * DKMS & Modules: `blksnap/13.1.2.11` installed for `7.0.0-30-generic` and `7.0.0-44-generic` (`x86_64`); `veeamblksnap.ko.zst` and `bdevfilter.ko.zst` verified live-loaded via `modprobe`.
+  * Active systemd Units & Sockets: `veeamservice.service`, `veeamdeployment.service` (`:6160`), `veeamtransport.service` (`:6162`), `veeamenvironment.service`, `veeamimmurepo.service` (`veeamnetfsmount.service` inactive/dead as expected).
+
+## 4. VMware Workstation Cold Snapshot Catalog
 
 | VM | Snapshot Name | State Captured |
 | :--- | :--- | :--- |
@@ -60,8 +91,11 @@
 | `REPO01` | `Phase2.4_REPO01_Hardened_MinIO_Locked` | Hardened Veeam Repo + 30 GB `/mnt/minio` MinIO AIStor Free (HTTPS + Object Lock + IAM) + SSH/sudo locked |
 | `VEEAM01` | `Phase2.3_VEEAM01_PreInstall_DualDisk` | Clean Win2025 Standard Eval, `veeamadmin` active (`-500` disabled), dual-disk (`C:` + 80 GB `D:`), pre-Veeam install |
 | `VEEAM01` | `Phase2.4_VEEAM01_Repos_Registered` | Veeam `13.1.2.57` on `D:`, 15 plugins tuned, `ServicesPipeTimeout=180000`, both `REPO01` repos registered & rescanned, reverted to `6208 MB` RAM |
+| `LINUX01` | `Phase3.1_LINUX01_Base_OS` | Ubuntu 26.04.1 LTS (`7.0.0-44-generic`), `192.168.74.40`, `1.5 GB` RAM, `20 GB` `ext4` + `1 GiB` swap, NTP, `open-vm-tools`, UFW `22/tcp` |
+| `LINUX01` | `Phase3_LINUX01_Agent_Deployed` | `nginx/1.28.3`, `/srv/appdata` (`sysadmin:www-data`, `setgid`), external SHA-256 manifest, UFW Veeam rules, Veeam Agent `v13.1.2.11` + `blksnap` verified |
+| `VEEAM01` | `Phase3_VEEAM01_PG_Linux_Ready` | `linux01.lab.internal` added to `hosts` and `PG-Linux-Production` with Veeam Agent `v13.1.2.11` deployed (`Online`/`Installed`) |
 
-## 4. Verified Phase 2.4 Portfolio Screenshot Index
+## 5. Verified Phase 2.4 Portfolio Screenshot Index
 
 * `2.4.5_Root_Cause.png`: Windows System Event Log proving `Event ID 7009` (30,000 ms timeout), `7000`, and cascading `7001` across Veeam services.
 * `2.4.6_Fix_Proof.png`: Zero stopped Automatic `*postgres*`/`Veeam*` services + `Test-NetConnection localhost -Port 9392` (`True`).
@@ -72,3 +106,10 @@
 * `4.0.png`: `ssh.socket` & `ssh.service` both `inactive`/`disabled`; `ss -tulpn` confirming only `:6160`, `:6162`, `:9000` listening (no `:22`).
 * `4.1.png`: `Test-NetConnection` from `192.168.74.20` to `repo01.lab.internal` (`22=False`, `6160=True`, `6162=True`, `9000=True`).
 * `4.2.png`: Post-lockdown `Configuration Database Resynchronize: Success` across all 3 repositories including immutability settings sync.
+
+## 6. Verified Phase 3 Portfolio Screenshot Index
+
+* `3.1_LINUX01_Baseline.png`: `linux01` identity (`Ubuntu 26.04.1 LTS`, `7.0.0-44-generic`), static IP `192.168.74.40/24`, `ext4` `/` at `4.5G (25%)` with `1.0Gi` swap, NTP synced (`Europe/Lisbon`), `open-vm-tools`/`ssh` active, and UFW scoped to `22/tcp`.
+* `3.2_LINUX01_Workload_Baseline.png`: Active `nginx/1.28.3` (`HTTP/1.1 200 OK`), `/srv/appdata` directory tree, SQLite `PRAGMA integrity_check` (`ok`, 4 rows), 4/4 `sha256sum -c` `OK`, UFW `22/tcp` & `80/tcp`, and `999Mi` RAM available at `1.5 GB`.
+* `3.3_LINUX01_Veeam_Agent_OS.png`: `sudo veeamconfig --version` (`v13.1.2.11`), DKMS `blksnap/13.1.2.11` installed for `7.0.0-44-generic`, `veeamblksnap`/`bdevfilter` loaded, active `veeam*` services, listening `:6160`/`:6162`, polished `sysadmin:www-data` (`setgid`) permissions, 4/4 `OK` checksums, and full SHA-256 baseline manifest.
+* `3.4_VEEAM01_PG_LINUX01.png`: Veeam Console `PG-Linux-Production` displaying `linux01.lab.internal` (`192.168.74.40`) as `Online`, `Backup agent: Installed`, and `Ubuntu 26.04.1 LTS`.
