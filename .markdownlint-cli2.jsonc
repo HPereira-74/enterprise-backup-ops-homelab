@@ -1,0 +1,14 @@
+{
+  "config": {
+    "default": true,
+    "MD013": false, // Allow long lines in tables and CLI commands
+    "MD024": { "siblings_only": true }, // Allow repeated subheadings in separate phases/incidents
+    "MD033": false, // Allow inline HTML (badges, collapsible blocks)
+    "MD036": false, // Allow bold category labels in runbooks
+    "MD041": false, // Do not force H1 on line 1
+    "MD060": false  // Ignore rigid table pipe-padding style
+  },
+  "ignores": [
+    ".git/**"
+  ]
+}

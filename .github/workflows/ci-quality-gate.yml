@@ -1,0 +1,89 @@
+name: CI Quality & Security Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  secret-scan:
+    name: Secret Scanning (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks secret scan
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: false
+
+  runbook-integrity:
+    name: Runbook Structural Guardrail
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Verify core sections, Change Control history, and clean syntax
+        run: |
+          set -euo pipefail
+          FILE="docs/runbook.md"
+          test -f "$FILE" || { echo "::error::Missing $FILE"; exit 1; }
+
+          # 1. Confirm no workbench dropped any core runbook section
+          for heading in "## 1." "## 2." "## 3." "## 4." "## 5." "## 6." "## 7."; do
+            grep -qF "$heading" "$FILE" || {
+              echo "::error::Required section '$heading' is missing from $FILE"
+              exit 1
+            }
+          done
+
+          # 2. Confirm historical Change Control rows remain intact
+          for chg in "CHG-001" "CHG-002" "CHG-003" "CHG-004" "CHG-005"; do
+            grep -qF "$chg" "$FILE" || {
+              echo "::error::Historical Change Control record '$chg' was removed from $FILE"
+              exit 1
+            }
+          done
+
+          # 3. Block editor-mangled LaTeX checkboxes ($$) or stray AI citation tags
+          if grep -rnE '^\$\$|\[cite:' README.md docs/; then
+            echo "::error::Detected mangled LaTeX block or stray citation artifact"
+            exit 1
+          fi
+
+          echo "Runbook structural integrity checks passed."
+
+  markdown-lint:
+    name: Markdown Syntax Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Lint all Markdown files
+        uses: DavidAnson/markdownlint-cli2-action@v25
+        with:
+          globs: |
+            **/*.md
+
+  link-and-image-check:
+    name: Local Link & Screenshot Verification
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Verify local Markdown links and screenshot paths
+        uses: lycheeverse/lychee-action@v2
+        with:
+          args: '--offline --no-progress --root-dir . --exclude-path .git .'
+          fail: true
