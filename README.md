@@ -16,3 +16,19 @@ flowchart LR
     DC01 -->|6162 + 2500-3300/tcp| REPO
     LIN01 -->|6162 + 2500-3300/tcp| REPO
     VEEAM -->|HTTPS 9000/tcp + S3 IAM| REPO
+```
+
+## Documentation
+
+- [Operational Runbook & Change Control](docs/runbook.md)
+- [Infrastructure Config & Snapshot Reference](docs/config-reference.md)
+
+## Verification Evidence (Phase 2.4)
+
+### Least-Privilege S3 IAM Enforcement
+
+![Veeam AccessDenied proving scoped MinIO S3 IAM policy](assets/screenshots/phase-2-backup-plane/3.1.IAM_Enforcement.png)
+
+### Post-Lockdown Repository Resynchronization
+
+![Post-lockdown Veeam repository resynchronize success](assets/screenshots/phase-2-backup-plane/4.2.png)
