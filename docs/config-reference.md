@@ -95,21 +95,33 @@
 | `LINUX01` | `Phase3_LINUX01_Agent_Deployed` | `nginx/1.28.3`, `/srv/appdata` (`sysadmin:www-data`, `setgid`), external SHA-256 manifest, UFW Veeam rules, Veeam Agent `v13.1.2.11` + `blksnap` verified |
 | `VEEAM01` | `Phase3_VEEAM01_PG_Linux_Ready` | `linux01.lab.internal` added to `hosts` and `PG-Linux-Production` with Veeam Agent `v13.1.2.11` deployed (`Online`/`Installed`) |
 
-## 5. Verified Phase 2.4 Portfolio Screenshot Index
+## 5. Verified Portfolio Screenshot Index (Phases 1–3)
 
-* `2.4.5_Root_Cause.png`: Windows System Event Log proving `Event ID 7009` (30,000 ms timeout), `7000`, and cascading `7001` across Veeam services.
-* `2.4.6_Fix_Proof.png`: Zero stopped Automatic `*postgres*`/`Veeam*` services + `Test-NetConnection localhost -Port 9392` (`True`).
-* `2.4.6_Remediation.png`: `Win32_OperatingSystem` showing `FreeRAM_MB: 1539` at idle post-tuning.
-* `3.0.png`: `/dev/sdc1` GPT/XFS (`MINIO_DATA`, `bsize=4096`, `crc=1`, `reflink=1`), `df -hT` for `/backups` and `/mnt/minio`, and both UUID `/etc/fstab` entries.
-* `3.1.IAM_Enforcement.png`: Veeam `13.1.2.57` (`VEEAM01\veeamadmin`) receiving `Code: AccessDenied — Failed to create bucket` on `veeam-s3-copy` (proves least-privilege S3 IAM).
-* `3.2.Bck_Repos.png`: All 3 repositories registered in Veeam console (`Default Backup Repository`, `REPO01-Hardened-XFS`, `REPO01-MinIO-S3-Immutable`).
-* `4.0.png`: `ssh.socket` & `ssh.service` both `inactive`/`disabled`; `ss -tulpn` confirming only `:6160`, `:6162`, `:9000` listening (no `:22`).
-* `4.1.png`: `Test-NetConnection` from `192.168.74.20` to `repo01.lab.internal` (`22=False`, `6160=True`, `6162=True`, `9000=True`).
-* `4.2.png`: Post-lockdown `Configuration Database Resynchronize: Success` across all 3 repositories including immutability settings sync.
+All curated portfolio captures live under `assets/screenshots/` and are presented in [Verification Evidence Gallery](evidence.md). Intermediate setup captures (including `2.4.6_Remediation.png` and pre-lockdown captures) are archived locally outside Git.
 
-## 6. Verified Phase 3 Portfolio Screenshot Index
+### Phase 1 (`assets/screenshots/phase-1-dc01/`)
 
-* `3.1_LINUX01_Baseline.png`: `linux01` identity (`Ubuntu 26.04.1 LTS`, `7.0.0-44-generic`), static IP `192.168.74.40/24`, `ext4` `/` at `4.5G (25%)` with `1.0Gi` swap, NTP synced (`Europe/Lisbon`), `open-vm-tools`/`ssh` active, and UFW scoped to `22/tcp`.
-* `3.2_LINUX01_Workload_Baseline.png`: Active `nginx/1.28.3` (`HTTP/1.1 200 OK`), `/srv/appdata` directory tree, SQLite `PRAGMA integrity_check` (`ok`, 4 rows), 4/4 `sha256sum -c` `OK`, UFW `22/tcp` & `80/tcp`, and `999Mi` RAM available at `1.5 GB`.
-* `3.3_LINUX01_Veeam_Agent_OS.png`: `sudo veeamconfig --version` (`v13.1.2.11`), DKMS `blksnap/13.1.2.11` installed for `7.0.0-44-generic`, `veeamblksnap`/`bdevfilter` loaded, active `veeam*` services, listening `:6160`/`:6162`, polished `sysadmin:www-data` (`setgid`) permissions, 4/4 `OK` checksums, and full SHA-256 baseline manifest.
-* `3.4_VEEAM01_PG_LINUX01.png`: Veeam Console `PG-Linux-Production` displaying `linux01.lab.internal` (`192.168.74.40`) as `Online`, `Backup agent: Installed`, and `Ubuntu 26.04.1 LTS`.
+* `p1-01-dc01-dns-reverse-zone.png`: AD-integrated Forward (`lab.internal`) and Reverse (`74.168.192.in-addr.arpa`) DNS zones plus static A/PTR records.
+* `p1-02-dc01-labcorp-ous.png`: `Get-ADOrganizationalUnit` confirming `LabCorp` -> `Users`, `Groups`, and `ServiceAccounts` hierarchy.
+* `p1-03-dc01-backup-svc-account.png`: Dedicated `svc_veeam_backup` service account verification.
+* `p1-04-dc01-security-groups.png`: `GRP_Finance` and `GRP_IT_Ops` baseline for Phase 4 granular AD restore verification.
+
+### Phase 2 (`assets/screenshots/phase-2-backup-plane/`)
+
+* `p2-01-repo01-xfs-ufw-ntp.png`: Initial `REPO01` `/backups` XFS (`bsize=4096`, `reflink=1`, `crc=1`), `veeamrepo` `700` ownership, UFW, and NTP sync.
+* `p2-02-veeam01-workgroup-isolation.png`: `VEEAM01` running as `veeamadmin` in isolated `WORKGROUP` (`PartOfDomain: False`), static `.20`, DNS `.10`, and outbound TLS.
+* `p2-03-veeam01-event7009-rca.png`: Windows System Event Log proving Event ID `7009` (30,000 ms timeout), `7000`, and cascading `7001` across Veeam services.
+* `p2-04-veeam01-services-tuned.png`: Zero stopped Automatic `*postgres*`/`Veeam*` services + `Test-NetConnection localhost -Port 9392` (`True`).
+* `p2-05-repo01-dual-xfs-fstab.png`: `/dev/sdc1` GPT/XFS (`MINIO_DATA`, `bsize=4096`, `crc=1`, `reflink=1`), `df -hT` for `/backups` and `/mnt/minio`, and both UUID `/etc/fstab` entries.
+* `p2-06-minio-s3-iam-denied.png`: Veeam `13.1.2.57` (`VEEAM01\veeamadmin`) receiving `Code: AccessDenied` — `Failed to create bucket` on `veeam-s3-copy` (proves least-privilege S3 IAM).
+* `p2-07-veeam-3-2-1-1-0-repos.png`: All 3 repositories registered in Veeam console (`Default Backup Repository`, `REPO01-Hardened-XFS`, `REPO01-MinIO-S3-Immutable`).
+* `p2-08-repo01-ssh-disabled-ports.png`: `ssh.socket` & `ssh.service` both inactive/disabled; `ss -tulpn` confirming only `:6160`, `:6162`, `:9000` listening (no `:22`).
+* `p2-09-veeam01-post-lock-ports.png`: `Test-NetConnection` from `192.168.74.20` to `repo01.lab.internal` (`22=False`, `6160=True`, `6162=True`, `9000=True`).
+* `p2-10-veeam-post-lock-rescan.png`: Post-lockdown Configuration Database `Resynchronize: Success` across all 3 repositories including immutability settings sync.
+
+### Phase 3 (`assets/screenshots/phase-3-linux01/`)
+
+* `p3-01-linux01-os-ufw-baseline.png`: `linux01` identity (Ubuntu `26.04.1 LTS`, `7.0.0-44-generic`), static IP `192.168.74.40/24`, ext4 `/` at `4.5G` (25%) with `1.0Gi` swap, NTP synced (`Europe/Lisbon`), `open-vm-tools`/`ssh` active, and UFW scoped to `22/tcp`.
+* `p3-02-linux01-nginx-sqlite-sha256.png`: Active `nginx/1.28.3` (`HTTP/1.1 200 OK`), `/srv/appdata` directory tree, SQLite `PRAGMA integrity_check` (`ok`, 4 rows), `4/4` `sha256sum -c` OK, UFW `22/tcp` & `80/tcp`, and `999Mi` RAM available at `1.5 GB`.
+* `p3-03-linux01-agent-blksnap.png`: `sudo veeamconfig --version` (`v13.1.2.11`), DKMS `blksnap/13.1.2.11` installed for `7.0.0-44-generic`, `veeamblksnap`/`bdevfilter` loaded, active `veeam*` services, listening `:6160/:6162`, `sysadmin:www-data` (setgid) permissions, `4/4 OK` checksums, and full SHA-256 baseline manifest.
+* `p3-04-veeam01-pg-linux-online.png`: Veeam Console `PG-Linux-Production` displaying `linux01.lab.internal` (`192.168.74.40`) as `Online`, `Backup agent: Installed`, and `Ubuntu 26.04.1 LTS`.
