@@ -2,6 +2,21 @@
 
 > Companion technical reference for the **Enterprise Backup Operations, Incident Response & Automation Lab**. Stores exact service names, filesystem paths, certificates, repository parameters, and verified portfolio evidence omitted from the high-level Master Runbook.
 
+## 0. Physical Host Tuning (Laptop 2 — Lenovo 82XM, Locked Hypervisor Host)
+
+* **Hardware Baseline:** AMD Ryzen 7 5825U (8C/16T) | 16 GB installed / 13.84 GB usable RAM (~2.16 GB AMD Radeon iGPU hardware-reserved) | `WD PC SN5000S` 1 TB NVMe SSD (`Healthy`, `C:` `951.65 GB`, `621.85 GB` free post-migration).
+* **Host Storage Layout (`C:\VMWARE\VM\`):**
+  * VMs: `Windows Server VM` (`DC01`), `VEEAM01 VM` (`VEEAM01`), `REPO01 VM` (`REPO01`), `LINUX01 VM` (`LINUX01`).
+  * Auxiliary: `C:\VMWARE\VM\VM ISOs`, `C:\VMWARE\VM\Reports`.
+* **Docs & Git Workstation (Laptop 1):** `D:\Projects\enterprise-backup-ops-homelab` (GitHub Desktop, VS Code, documentation, and screenshot archive) + cold VM fallback under `D:\VMWARE\VM\`.
+* **VMware Workstation & Host Tuning:**
+  * Global Vulkan fix (`%APPDATA%\VMware\config.ini`): `mks.enableVulkanPresentation = "FALSE"` (resolves AMD Radeon `vkrSwapchain.c:371` SVGA crash).
+  * Memory preferences: Reserved memory `9.5–10.0 GB`; **Allow some virtual machine memory to be swapped** enabled.
+  * Guest Display & Media hygiene: **Accelerate 3D graphics** unchecked on `REPO01` and `LINUX01`; all virtual CD/DVD ISOs disconnected across all 4 VMs.
+  * Windows Security exclusion: Folder exclusion added for `C:\VMWARE\VM`.
+  * Virtual Network (`VMnet8` NAT): Subnet `192.168.74.0/24`, Gateway `192.168.74.2`, DHCP `192.168.74.128–192.168.74.254` (`VMnet1` unused).
+* **Verified Track A Stress Baseline (~10.06 GB, 2-min concurrent load):** CPU 19% peak / 6.2% avg | RAM 12.79 GB (92.4% peak) / 26.7% commit | NVMe 42% peak / 9.5% avg, 0 queue, 170.6 MB/s peak.
+
 ## 1. VEEAM01 (`192.168.74.20` — Workgroup, Windows Server 2025 Standard Eval)
 
 * **Installed Build & License:** Veeam Backup & Replication `13.1.2.57` (Veeam Data Platform Premium Evaluation — 27 days remaining as of `2026-11-26`).
@@ -32,7 +47,7 @@
 
 * **Disk Layout & Persistent UUID Mounts (`/etc/fstab`):**
   * `/dev/sda` (20 GB): Ubuntu 24.04 LTS OS (`/`).
-  * `/dev/sdb1` (50 GB GPT, XFS `bsize=4096, reflink=1, crc=1`): `UUID=5b7021af-7b55-45ff-a539-9497877b2412` → `/backups` (`defaults,noatime`, owner `veeamrepo:veeamrepo`, mode `700`).
+  * `/dev/sdb1` (50 GB GPT, XFS `bsize=4096`, `reflink=1`, `crc=1`, self-contained VMDK `C:\VMWARE\VM\REPO01 VM\REPO01-Backups-50G.vmdk` on `SCSI 0:1`): `UUID=5b7021af-7b55-45ff-a539-9497877b2412` → `/backups` (`defaults,noatime`, owner `veeamrepo:veeamrepo`, mode `700`; rebuilt under `CHG-007` with legacy snapshot tree detached to `REPO01.vmsd.bak`).
   * `/dev/sdc1` (30 GB GPT, XFS label `MINIO_DATA`, `bsize=4096, reflink=1, crc=1`): `UUID=adf92ac4-e3f7-4b0d-8cfc-728ceb1f73dd` → `/mnt/minio` (`defaults,noatime`).
   * Config backups: `/etc/fstab.bak` (Phase 2.2) and `/etc/fstab.bak.phase24` (Phase 2.4).
 * **Local Name Resolution (`/etc/hosts`):**
@@ -57,7 +72,7 @@
 ## 3. LINUX01 (`192.168.74.40` — Ubuntu 26.04.1 LTS Server, Standalone)
 
 * **Hardware, OS & Kernel:**
-  * VM Path: `D:\VMWARE\VM\LINUX01` | `1 vCPU`, `1536 MB` (`1.5 GB`) RAM, `20 GB` thin split VMDK (`/dev/sda`).
+  * VM Path: `C:\VMWARE\VM\LINUX01 VM` | 1 vCPU, 1536 MB (1.5 GB) RAM, 20 GB thin split VMDK (`/dev/sda`).
   * OS: `Ubuntu 26.04.1 LTS` | Active Kernel: `Linux 7.0.0-44-generic` | Time Zone: `Europe/Lisbon (WET, +0000)` (NTP synced).
   * Filesystem & Swap: `/dev/sda2` `ext4` (`20G`, non-LVM, mounted at `/`) + `/swap.img` (`1.0 GiB`, `chmod 600`).
   * Local Name Resolution (`/etc/hosts`): static mappings for `dc01` (`.10`), `veeam01` (`.20`), `repo01` (`.30`), and `linux01` (`.40`) under `lab.internal`.
@@ -87,8 +102,7 @@
 | VM | Snapshot Name | State Captured |
 | :--- | :--- | :--- |
 | `DC01` | `Phase1.1_Clean_DC01_Promoted` | Promoted `lab.internal` DC, Forward/Reverse DNS, `LabCorp` OUs/users/groups, 2.5 GB RAM |
-| `REPO01` | `Phase2.2_REPO01_XFS_Ready` | Ubuntu 24.04 LTS, `/backups` 50 GB XFS (`reflink=1`), `veeamrepo` (temp `sudo`), initial UFW |
-| `REPO01` | `Phase2.4_REPO01_Hardened_MinIO_Locked` | Hardened Veeam Repo + 30 GB `/mnt/minio` MinIO AIStor Free (HTTPS + Object Lock + IAM) + SSH/sudo locked |
+| `REPO01` | `Phase2.4_REPO01_Hardened_PC2_Rebuilt` | Post-migration Laptop 2 baseline (`CHG-007`): Phase 2.4 locked OS (`ssh.socket`/`ssh.service` disabled, `veeamrepo` sudo revoked, UFW locked) + intact 30 GB `/mnt/minio` MinIO AIStor Free (HTTPS + Object Lock + IAM) + rebuilt self-contained 50 GB `/backups` XFS (`REPO01-Backups-50G.vmdk`, original UUID, `reflink=1`, `700`). *(Replaces retired `Phase2.2_REPO01_XFS_Ready` and `Phase2.4_REPO01_Hardened_MinIO_Locked` detached via `REPO01.vmsd.bak`.)* |
 | `VEEAM01` | `Phase2.3_VEEAM01_PreInstall_DualDisk` | Clean Win2025 Standard Eval, `veeamadmin` active (`-500` disabled), dual-disk (`C:` + 80 GB `D:`), pre-Veeam install |
 | `VEEAM01` | `Phase2.4_VEEAM01_Repos_Registered` | Veeam `13.1.2.57` on `D:`, 15 plugins tuned, `ServicesPipeTimeout=180000`, both `REPO01` repos registered & rescanned, reverted to `6208 MB` RAM |
 | `LINUX01` | `Phase3.1_LINUX01_Base_OS` | Ubuntu 26.04.1 LTS (`7.0.0-44-generic`), `192.168.74.40`, `1.5 GB` RAM, `20 GB` `ext4` + `1 GiB` swap, NTP, `open-vm-tools`, UFW `22/tcp` |

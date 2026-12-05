@@ -12,7 +12,7 @@
 >
 > **Start Date:** 2026-11-21
 >
-> **Last Updated:** 2026-11-29
+> **Last Updated:** 2026-12-05
 
 ## 1. Context, Objectives & Enterprise Alignment
 
@@ -32,34 +32,28 @@ Rather than running isolated tool demos, this lab simulates real day-to-day **Ba
 
 ## 2. Capacity Planning & Hardware Constraints
 
-Designing reliable infrastructure within tight physical limits is a core systems administration discipline.
+Designing reliable infrastructure within tight physical limits is a core systems administration discipline. Following the 2026-12-02–2026-12-03 host migration (`CHG-007`), all four VMs run exclusively on a dedicated NVMe SSD hypervisor host (Laptop 2), eliminating the prior mechanical HDD I/O bottleneck while Laptop 1 remains the dedicated Git/documentation workstation and cold VM fallback.
 
-### Physical Host Specifications
+### Physical Host Specifications (Laptop 2 — Locked Hypervisor Host)
 
-* **Hypervisor:** VMware Workstation *(Note: Because VMware Workstation does not expose ESXi/vCenter APIs for hypervisor-level backups, this lab uses centrally managed **Veeam Agents for Windows and Linux**-mirroring physical servers and cloud VMs in enterprise production.)*
-
-* **Total Host RAM:** 16 GB (Hard cap for active VMs: **10 GB**, reserving \~6 GB for the host OS)
-
-* **Drive `C:` (SSD):** \~20 GB free - **STRICTLY PROHIBITED for VMs, virtual disks, or ISOs**
-
-* **Drive `D:` (HDD):** \~600 GB free - **Dedicated lab storage:**
-
-  * **ISOs:** `D:\VMWARE\VM ISOs`
-
-  * **VMs:** `D:\VMWARE\VM\`(one dedicated subfolder per VM)
+* **Host Hardware:** Lenovo `82XM` — AMD Ryzen 7 5825U with Radeon Graphics (8 Cores / 16 Threads)
+* **Hypervisor:** VMware Workstation *(Note: Because VMware Workstation does not expose ESXi/vCenter APIs for hypervisor-level backups, this lab uses centrally managed **Veeam Agents for Windows and Linux**—mirroring physical servers and cloud VMs in enterprise production.)*
+* **Total Host RAM:** 16 GB installed / **13.84 GB usable** (~2.16 GB hardware-reserved by integrated AMD Radeon GPU; VMware reserved memory tuned to **9.5–10.0 GB** with light NVMe swap permitted)
+* **Drive `C:` (NVMe SSD):** `WD PC SN5000S` 1 TB NVMe (`951.65 GB` volume, **621.85 GB free / 34.7% used** post-migration, `Healthy`) — **Dedicated lab storage:**
+  * **VMs:** `C:\VMWARE\VM\` (one dedicated subfolder per VM)
+  * **ISOs:** `C:\VMWARE\VM\VM ISOs\`
+  * **Reports:** `C:\VMWARE\VM\Reports\`
+* **Admin & Git Workstation (Laptop 1):** Hosts `D:\Projects\enterprise-backup-ops-homelab` (GitHub Desktop, VS Code, runbook, and screenshot archive) plus untouched cold VM folders under `D:\VMWARE\VM\` as migration fallback.
 
 ### Engineering & Performance Guardrails
 
-1. **Disk Isolation:** Every VMDK, VM config, snapshot, and ISO resides exclusively under `D:\VMWARE\`.
-
-2. **HDD I/O Hygiene:** Always use **Thin Provisioned** disks split into multiple files; install OSes one at a time to prevent disk thrashing.
-
-3. **RAM Budgeting (Max 10 GB Target Concurrent):**
-   * *Windows Backup & AD Restore Drills:* `DC01` (2.5 GB) + `VEEAM01` (6.06 GB / 6208 MB) + `REPO01` (1.5 GB) = **~10.06 GB RAM**  `LINUX01` powered off)
-
-   * *Linux Backup & File Restore Drills:* `LINUX01` (1.5 GB) + `VEEAM01` (6.06 GB / 6208 MB) + `REPO01` (1.5 GB) = **~9.06 GB RAM** (`DC01` powered off)
-
-   * *Full 4-VM Lab Online Simultaneously:* **~11.56 GB RAM** *(avoid extended 4-VM runs on 16 GB host; power off the idle workload VM between Windows and Linux drills)*
+1. **Disk Isolation & Self-Containment:** Every VMDK, `.vmx` config, and cold snapshot resides exclusively inside its dedicated VM folder under `C:\VMWARE\VM\` (all virtual CD/DVD ISO drives disconnected post-install).
+2. **NVMe & Snapshot Hygiene:** Always use **Thin Provisioned** disks split into multiple files, exclude `C:\VMWARE\VM` in Windows Defender, and take **cold snapshots** (VM powered off) to avoid RAM state bloat.
+3. **RAM Budgeting (Track Isolation on 13.84 GB Usable RAM):**
+   * *Track A — Windows Backup & AD Restore Drills:* `DC01` (2.5 GB) + `VEEAM01` (6.06 GB / 6208 MB) + `REPO01` (1.5 GB) = **~10.06 GB RAM** (`LINUX01` powered off; close non-essential host apps; verified at 92.4% peak host RAM / 26.7% commit / 0 disk queue)
+   * *Track B — Linux Backup & File Restore Drills:* `LINUX01` (1.5 GB) + `VEEAM01` (6.06 GB / 6208 MB) + `REPO01` (1.5 GB) = **~9.06 GB RAM** (`DC01` powered off)
+   * *Track C — Offsite S3 Backup Copy & Immutability Drills:* `VEEAM01` (6.06 GB / 6208 MB) + `REPO01` (1.5 GB) = **~7.56 GB RAM** (`DC01` and `LINUX01` powered off)
+   * *Full 4-VM Lab Online Simultaneously:* **~11.56 GB RAM** *(prohibited for extended runs on 13.84 GB usable RAM; always power off idle workload VMs between tracks)*
 
 ## 3. Network Architecture & VM Inventory
 
@@ -77,12 +71,12 @@ Designing reliable infrastructure within tight physical limits is a core systems
 
 ### Core Weekend Lab Inventory (4 VMs)
 
-| Hostname | Operating System | Role / Purpose | Folder in `D:\VMWARE\VM\`| Domain / Security Zone | vCPU | RAM | Disk (Thin) | Static IP | Status |
-| ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- |
-| `DC01`| Windows Server 2025 Datacenter Eval | AD DS + DNS - Mission-critical Windows workload (VSS & AD recovery target) | `Windows Server VM`| `lab.internal` (DC) | 2 | 2.5 GB *(4 GB setup)* | 40 GB | `192.168.74.10`| ✅ |
-| `VEEAM01`| Windows Server 2025 Standard Eval | Veeam Backup & Replication v13.1.2.57 Server (Central console, scheduler, Explorers) | `Veeam VM`| **WORKGROUP** *(Isolated)* | 2 | 6.06 GB *(6208 MB)* | 100 GB OS *(60 GB C: + 40 GB unallocated)* + 80 GB D: *(VeeamData)* | `192.168.74.20`| ✅ |
-| `REPO01`| Ubuntu 24.04 LTS Server | Hardened Linux Backup Repo (Immutable XFS) + MinIO S3 (Object Lock) | `REPO01`| Standalone (Linux) | 2 | 1.5 GB | 20 GB OS + 50 GB XFS (/backups) + 30 GB XFS (/mnt/minio) | `192.168.74.30`| ✅ |
-| `LINUX01` | Ubuntu 26.04.1 LTS Server | Linux App/Data Workload (Nginx + `/srv/appdata` SQLite, Protected by Veeam Agent for Linux) | `LINUX01` | Standalone (Linux) | 1 | 1.5 GB | 20 GB | 192.168.74.40 | ✅ |
+| Hostname | Operating System | Role / Purpose | Folder in `C:\VMWARE\VM\` | Domain / Security Zone | vCPU | RAM | Disk (Thin) | Static IP | Status |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `DC01` | Windows Server 2025 Datacenter Eval | AD DS + DNS — Mission-critical Windows workload (VSS & AD recovery target) | `Windows Server VM` | `lab.internal` (DC) | 2 | 2.5 GB *(4 GB setup)* | 40 GB | `192.168.74.10` | ✅ |
+| `VEEAM01` | Windows Server 2025 Standard Eval | Veeam Backup & Replication v13.1.2.57 Server (Central console, scheduler, Explorers) | `VEEAM01 VM` | **WORKGROUP** *(Isolated)* | 2 | 6.06 GB *(6208 MB)* | 100 GB OS *(60 GB C: + 40 GB unallocated)* + 80 GB D: *(VeeamData)* | `192.168.74.20` | ✅ |
+| `REPO01` | Ubuntu 24.04 LTS Server | Hardened Linux Backup Repo (Immutable XFS) + MinIO AIStor Free S3 (Object Lock) | `REPO01 VM` | Standalone (Linux) | 2 | 1.5 GB | 20 GB OS + 50 GB XFS (`/backups`) + 30 GB XFS (`/mnt/minio`) | `192.168.74.30` | ✅ |
+| `LINUX01` | Ubuntu 26.04.1 LTS Server | Linux App/Data Workload (Nginx + `/srv/appdata` SQLite, Protected by Veeam Agent for Linux) | `LINUX01 VM` | Standalone (Linux) | 1 | 1.5 GB | 20 GB | `192.168.74.40` | ✅ |
 
 ### Security & Access-Control Architecture
 
@@ -246,6 +240,7 @@ Designing reliable infrastructure within tight physical limits is a core systems
 | `CHG-004` | `2026-11-23` | `VEEAM01` | Deploy Windows Server 2025 Standard Eval in isolated Workgroup (`192.168.74.20`, 6208 MB RAM), harden admin (`veeamadmin` active, `-500` disabled), add 80 GB thin `D:` (`VeeamData`), apply Defender KB1999 exclusions, and install Veeam B&R v13.1.2.57 on `D:` | Executed once: reverted to `Phase2.3_VEEAM01_PreInstall_DualDisk` after host crash | ✅ Complete |
 | `CHG-005` | `2026-11-26` | `REPO01` & `VEEAM01` | Tune `VEEAM01` (`ServicesPipeTimeout=180000`, 15 unused Veeam v13 plugins set to `Manual`, temp 8 GB→6208 MB RAM reset, local `hosts` & Root CA trust); register `REPO01-Hardened-XFS` (7-day immutability, XFS Fast Clone, UFW `6160/tcp`); attach 30 GB thin `/dev/sdc`→`/mnt/minio` (XFS via UUID), deploy MinIO AIStor Free (HTTPS SAN TLS, Object Lock bucket `veeam-s3-copy`, scoped JSON IAM policy `veeam-s3-copy-policy` for `svc_minio_veeam`, UFW `9000/tcp`) and register `REPO01-MinIO-S3-Immutable`; execute final hardening lock (revoke `veeamrepo` `sudo`, delete UFW port `22`, disable `ssh.socket` + `ssh.service`) | VMware local console / `/etc/fstab.bak.phase24` / revert to `Phase2.2_REPO01_XFS_Ready` & `Phase2.3` snapshots | ✅ Complete |
 | `CHG-006` | `2026-11-29` | `LINUX01` & `VEEAM01` | Deploy `LINUX01` (`192.168.74.40`, Ubuntu 26.04.1 LTS, kernel `7.0.0-44-generic`, 1 vCPU, 1.5 GB RAM, 20 GB thin `ext4`, `1 GiB` `/swap.img`, static `/etc/hosts`, NTP, UFW); configure `nginx/1.28.3` + `/srv/appdata` (`sysadmin:www-data`, `setgid`, SQLite DB + configs + external `444` SHA-256 manifest); pre-install kernel headers/DKMS and open UFW ports (`80`, `6160` from `VEEAM01`, `6162`, `2500:3300/tcp`); add `linux01.lab.internal` to `VEEAM01` `hosts` and `PG-Linux-Production`, push Veeam Agent for Linux `v13.1.2.11`, verify `blksnap`/`bdevfilter` live load, and capture Phase 3 cold snapshots | Revert to `Phase3.1_LINUX01_Base_OS` & `Phase2.4_VEEAM01_Repos_Registered` snapshots | ✅ Complete |
+| `CHG-007` | `2026-12-03` | All 4 VMs (Host Migration) | Cold-migrated all 4 VMs from Laptop 1 mechanical HDD (`D:\VMWARE\VM\`) to Laptop 2 NVMe SSD (`Lenovo 82XM`, Ryzen 7 5825U, 13.84 GB usable RAM, `WD PC SN5000S` 1 TB NVMe under `C:\VMWARE\VM\`) via temporary read-only SMB + `robocopy` (cleaned up post-transfer); matched `VMnet8` (`192.168.74.0/24`), disconnected all virtual ISO paths, applied Defender exclusion, VMware reserved RAM (9.5–10.0 GB), and `mks.enableVulkanPresentation = "FALSE"`; rebuilt deleted `REPO01` 50 GB `/backups` VMDK (`REPO01-Backups-50G.vmdk`) with exact XFS Fast Clone UUID `5b7021af-7b55-45ff-a539-9497877b2412` and fresh cold snapshot `Phase2.4_REPO01_Hardened_PC2_Rebuilt`; validated Track A 2-min stress test (19% peak CPU, 9.5% avg NVMe, 0 queue, 170.6 MB/s peak) and Track B `LINUX01` runtime parity | Cold VM folders preserved untouched on Laptop 1 `D:\VMWARE\VM\` as fallback; per-VM cold snapshots verified on Laptop 2 (`Phase2.4_REPO01_Hardened_PC2_Rebuilt` on `REPO01`) | ✅ Complete |
 
 ### Measured Disaster Recovery (RPO / RTO) Matrix
 
@@ -268,6 +263,8 @@ Designing reliable infrastructure within tight physical limits is a core systems
 * **Phase 2.4 (`2026-11-24` – `2026-11-26`):** Cold-attached a dedicated 30 GB thin VMDK (`/dev/sdc` under `D:\VMWARE\VM\REPO01\`) and configured static `hosts` entries (`repo01.lab.internal -> 192.168.74.30`) on both `VEEAM01` and `REPO01` to maintain name resolution while `DC01` is powered off. Resolved `VEEAM01` boot service timeouts (`Event ID 7009`) by setting 15 unused Veeam v13 platform plugins to `Manual` (restoring 1,539 MB of free physical RAM at idle) and raising `ServicesPipeTimeout` to `180000` ms; temporarily ran `VEEAM01` at `8192 MB` RAM for deployment (staying at 9.5 GB total with `REPO01`). Opened UFW `6160/tcp` (`Veeam Installer Service`) and registered `REPO01-Hardened-XFS` (`49.9 GB`, `/backups`, XFS Fast Clone, 7-day immutability) using single-use `veeamrepo` credentials, confirming `veeamdeployment` and `veeamtransport` (`v13.1.2.57`, `--enable-restricted-mode`) plus `veeamimmurepo` active on ports `6160`/`6162`. Partitioned `/dev/sdc1` (GPT/XFS, label `MINIO_DATA`) mounted via UUID at `/mnt/minio` (`noatime`). Pivoted from archived MinIO CE to **MinIO AIStor Free** with a 4096-bit SAN TLS cert (`repo01.lab.internal` + `192.168.74.30`), loopback-only console (`127.0.0.1:9001`), UFW `9000/tcp`, Object Lock bucket `veeam-s3-copy`, and least-privilege JSON IAM policy `veeam-s3-copy-policy` bound to `svc_minio_veeam` (verified `Access Denied` on unauthorized bucket creation via both `mc mb` and Veeam auto-provisioning). Imported `public.crt` into `VEEAM01` `Cert:\LocalMachine\Root`, validated HTTPS `200 OK`, and registered `REPO01-MinIO-S3-Immutable` (7-day immutability; confirmed Veeam metadata written to `Veeam/Backup/veam-backups/`). Executed final hardening lock via VMware local console: revoked `veeamrepo` `sudo`, removed UFW `22/tcp`, disabled both `ssh.socket` and `ssh.service`, confirmed post-lock port matrix (`22=False`, `6160/6162/9000=True`), and verified clean Veeam rescans on both repositories. Reverted `VEEAM01` RAM to `6208 MB` and captured cold snapshots `Phase2.4_REPO01_Hardened_MinIO_Locked` and `Phase2.4_VEEAM01_Repos_Registered`.
 
 * **Phase 3 (`2026-11-29`):** Provisioned `LINUX01` (`192.168.74.40`) under `D:\VMWARE\VM\LINUX01` with Ubuntu 26.04.1 LTS Server (`7.0.0-44-generic`), non-LVM `20 GB` thin `ext4` root (`/dev/sda2`), `open-vm-tools`, static `/etc/hosts`, `Europe/Lisbon` NTP sync, and subnet-scoped UFW. Resized oversized initial `/swap.img` (`3.8 GiB` -> `1.0 GiB`, reducing `/` usage from `7.3G / 40%` to `4.5G / 25%`) and right-sized RAM to `1536 MB` (`1.5 GB`, keeping the 3-VM Linux stack at `9.06 GB`) after an early-boot OOM kernel panic at `1024 MB`; replaced `Phase3.1_LINUX01_Base_OS` cold snapshot. Deployed `nginx/1.28.3` (`HTTP/1.1 200 OK` on `80/tcp`) and `/srv/appdata/{config,db,exports}` (`sysadmin:www-data` with `setgid`, mode `2750`/`640`) hosting `app.conf`, `retention_policy.json`, `labcorp_ops.db` (SQLite `PRAGMA integrity_check` = `ok`, 4 asset rows), and `protected_assets.csv`, anchored by read-only `/home/sysadmin/appdata_baseline.sha256` (4/4 `OK`). Installed `linux-headers-7.0.0-44-generic`, `dkms`, and `build-essential`, opened UFW `6160/tcp` (strictly from `192.168.74.20`), `6162/tcp`, and `2500:3300/tcp` from `192.168.74.0/24`, added `linux01.lab.internal` to `VEEAM01` `hosts`, and pushed Veeam Agent for Linux `v13.1.2.11` via `PG-Linux-Production` (`DC01` and `REPO01` off). Verified `veeamservice`, `veeamdeployment` (`:6160`), `veeamtransport` (`:6162`), DKMS `blksnap/13.1.2.11` compilation, and live `modprobe veeamblksnap` (`bdevfilter` bound). Captured screenshots `3.1`–`3.4` and cold snapshots `Phase3_LINUX01_Agent_Deployed` and `Phase3_VEEAM01_PG_Linux_Ready`.
+
+* **Host Migration — Laptop 1 HDD to Laptop 2 NVMe (`2026-12-02` – `2026-12-03`, `CHG-007`):** Cold-migrated all four VMs (`Windows Server VM`, `VEEAM01 VM`, `REPO01 VM`, `LINUX01 VM`) via temporary read-only SMB + `robocopy` to `C:\VMWARE\VM\` on Laptop 2 (`Lenovo 82XM`, AMD Ryzen 7 5825U, 13.84 GB usable RAM, `WD PC SN5000S` 1 TB NVMe with 621.85 GB free), then tore down the temporary share (`net use Z: /delete` and `Remove-SmbShare`). Matched `VMnet8` (`192.168.74.0/24`, Gateway `.2`, DHCP `.128–.254`), verified all virtual CD/DVD ISOs disconnected, applied Windows Defender exclusion on `C:\VMWARE\VM`, tuned VMware reserved memory to 9.5–10.0 GB, disabled 3D acceleration on Linux VMs, and applied `mks.enableVulkanPresentation = "FALSE"` in `%APPDATA%\VMware\config.ini` to resolve the AMD Radeon SVGA crash. Rebuilt the permanently deleted `REPO01` 50 GB `/backups` base disk (`D:\VMWARE\VM ISOs\REPO01-Data.vmdk`) as a self-contained thin split VMDK (`C:\VMWARE\VM\REPO01 VM\REPO01-Backups-50G.vmdk`), detached broken snapshot metadata (`REPO01.vmsd.bak`), restored `/dev/sdb1` XFS (`bsize=4096, reflink=1, crc=1`) with the exact original `/etc/fstab` UUID (`5b7021af-7b55-45ff-a539-9497877b2412`), reapplied `veeamrepo:veeamrepo` (`700`), and captured cold snapshot `Phase2.4_REPO01_Hardened_PC2_Rebuilt`. Passed Track A (~10.06 GB) 2-minute concurrent stress test (CPU 19% peak / 6.2% avg; RAM 12.79 GB / 92.4% peak with 26.7% commit; NVMe 42% peak / 9.5% avg, 0 disk queue, 170.6 MB/s peak) with `DC01` VSS Stable & ports `445/135=True`, `REPO01` hardening intact (`22=False`, `6160/6162/9000=True`, both XFS and MinIO S3 Veeam rescans clean), and `VEEAM01` 0 stopped Automatic services. Verified Track B `LINUX01` parity (`I Moved It`, `192.168.74.40/24`, Nginx `200 OK`, `4/4` `/srv/appdata` SHA-256 OK, active services, and `PG-Linux-Production` Online). Laptop 1 remains the dedicated Git/documentation workstation.
 
 * **Phase 4  `[YYYY-MM-DD]`:** `[Record backup sizes: Active Full vs. Incremental vs. Synthetic Full, plus DR drill timings]`
 
@@ -339,3 +336,5 @@ Designing reliable infrastructure within tight physical limits is a core systems
 | `2026-11-29` | Phase 3 / `LINUX01` | Booting after the `1024 MB` cold snapshot hit `Kernel panic - not syncing: System is deadlocked on memory` | On Ubuntu 26.04.1 LTS (`7.0.0-44-generic`), `1024 MB` (`907 MiB` usable) exhausted physical RAM while unpacking `initramfs` and starting early `systemd` units before `/swap.img` mounted | Hard-powered off VM, raised RAM to `1536 MB` (`1.5 GB`, keeping 3-VM Linux drills at `9.06 GB` under the `10 GB` ceiling), verified clean boot (`systemctl is-system-running` = `running`, `985 MiB` available), and replaced the stale `1024 MB` `Phase3.1_LINUX01_Base_OS` snapshot | Always replace VMware snapshots after changing hardware specs (snapshots store `.vmx` RAM values) and leave early-boot headroom above `initramfs` expansion size. |
 | `2026-11-29` | Phase 3 / `LINUX01` | Workload files inside `/srv/appdata/{config,db,exports}` inherited `sysadmin:sysadmin` (`-rw-r-----`) instead of `sysadmin:www-data` | Recursive `chown -R sysadmin:www-data` was executed before file creation without setting the directory `setgid` bit, blocking Nginx group read access | Ran `sudo chgrp -R www-data /srv/appdata` and `sudo chmod g+s` on `/srv/appdata` and subdirectories; re-verified `sha256sum -c` (4/4 `OK` unchanged) | Apply `setgid` (`g+s`) on shared Linux service directories so newly created files automatically inherit the service group without altering file hashes. |
 | `2026-11-29` | Phase 3 / `LINUX01` | `veeamconfig --version` returned `Permission denied` on `veeamservice.sock`, and initial `lsmod` showed no `blksnap` module loaded | `/var/tmp/veeam/socket/veeamservice.sock` is root-restricted by design, and Veeam v13 loads `veeamblksnap`/`bdevfilter` on demand rather than immediately after push | Verified CLI via `sudo veeamconfig --version` (`v13.1.2.11`), confirmed `blksnap/13.1.2.11` installed in `dkms status` for `7.0.0-44-generic`, and validated live loading via `sudo modprobe veeamblksnap` (`bdevfilter` bound, refcount `1`) | Proactively test DKMS compilation and `modprobe` before scheduling the first Linux backup job rather than discovering kernel-module mismatches during a live backup window. |
+| `2026-12-02` | Host Migration / Laptop 2 + `REPO01` | VMware Workstation froze during boot with `unrecoverable error: (svga) VERIFY bora\mks\backends\vulkan\vkrSwapchain.c:371` | Known VMware Workstation Vulkan swapchain presentation crash on AMD Radeon integrated GPU drivers (`Lenovo 82XM` Ryzen 7 5825U) | Force-closed hung VMware processes, cleared stale `.lck` folders, added `mks.enableVulkanPresentation = "FALSE"` globally to `%APPDATA%\VMware\config.ini`, and unchecked 3D acceleration on Linux server VMs | Apply global `config.ini` graphics workarounds when migrating VMs across different host GPU vendors and disable 3D acceleration on headless server guests. |
+| `2026-12-02` | Host Migration / `REPO01` | Power-on blocked with `File not found: D:\VMWARE\VM ISOs\REPO01-Data.vmdk` (broken snapshot parent chain) | Original 50 GB `/backups` base VMDK was stored outside the VM folder inside Laptop 1 `VM ISOs` and permanently deleted; `scsi0:1` delta (`REPO01-Data-000002.vmdk`) and `REPO01.vmsd` still referenced it | Backed up `REPO01.vmx`, stripped `scsi0:1.*`, detached broken snapshot tree (`REPO01.vmsd` → `REPO01.vmsd.bak`), attached self-contained 50 GB thin split `REPO01-Backups-50G.vmdk` on `SCSI 0:1`, booted once via GRUB `systemd.mask=backups.mount`, partitioned GPT `/dev/sdb1`, formatted XFS (`bsize=4096, reflink=1, crc=1`) with exact `/etc/fstab` UUID `5b7021af-7b55-45ff-a539-9497877b2412`, verified clean reboot auto-mount, reapplied `veeamrepo:veeamrepo` (`700`), verified Veeam rescan, and took fresh cold snapshot `Phase2.4_REPO01_Hardened_PC2_Rebuilt` | Keep all secondary VMDKs strictly inside their parent VM directory, and document filesystem UUIDs in `config-reference.md` so empty backup LUNs can be rebuilt cleanly without editing `/etc/fstab` or breaking SSH/sudo hardening locks. |
