@@ -135,6 +135,71 @@ Curated operational proof across completed lab phases. Each capture pairs an eng
 
 </details>
 
-## Upcoming Evidence Sections (Phases 4–7)
+## Phase 4: Backup Operations, IAM Hardening & Timed DR Fire Drills
 
-Evidence sections for **Phase 4** (Backup Chains, MFA/RBAC/Four-Eyes, Timed Immutability/AD/Linux Fire Drills), **Phase 5** (Controlled Failures `INC-001`–`INC-003`), **Phase 6** (`backup_health_report.py` + `daily_backup_report.html`), and **Phase 7** (Bonus Kasten K10 / Storage Telemetry) will be appended as each phase PR merges.
+<details>
+<summary>Expand Phase 4 Evidence (13 Captures — DC01 VSS, AD Restore, LINUX01 FLR, MinIO S3 Copy, IAM/MFA & Dual Immutability)</summary>
+
+### 4.1 `DC01` Protection Group & Windows Agent Onboarding (`PG-Windows-DC`)
+
+- **Verification Goal:** Confirm `dc01.lab.internal` (`192.168.74.10`) is `Online` inside `PG-Windows-DC` with Veeam Agent for Microsoft Windows `v13.1.2.812` installed on Windows Server 2025 (24H2, 64-bit) following scoped firewall rules and `VeeamDeploySvc` Delayed Auto-Start remediation.
+
+![PG-Windows-DC inventory showing dc01.lab.internal Online with Veeam Agent v13.1.2.812 installed on Windows Server 2025](../assets/screenshots/phase-4-dr-drills/p4-01-dc01-pg-agent-online.png)
+
+### 4.2 Windows Domain Controller VSS & CBT Incremental Chain (`Backup-Win-DC01`)
+
+- **Verification Goal:** Confirm `Backup-Win-DC01` completed with `Success` (`0` warnings/errors) to `REPO01-Hardened-XFS`, proving Application-Aware VSS snapshot creation, `VeeamVolumeCT` `[CBT]` read (`6.8 GB` of `58.3 GB` on `C:`, `2.2 GB` transferred / `3.4x` in `04:27`), NTDS transaction log truncation, and zero corrupted blocks.
+
+![Backup-Win-DC01 CBT Incremental session showing VSS snapshot creation, CBT read, NTDS log truncation, and zero errors](../assets/screenshots/phase-4-dr-drills/p4-02-dc01-backup-chain-vss.png)
+
+### 4.3 Fire Drill 2: Timed Granular Active Directory Restore (`j.silva` — `3 min 30 sec`)
+
+- **Verification Goal:** Prove zero-downtime granular AD recovery from VSS-consistent `ntds.dit` via Veeam Explorer for Active Directory after `Remove-ADUser -Identity j.silva`, verifying full restoration of `Joao Silva` (`Enabled: True`, `j.silva@lab.internal`) and `GRP_Finance` membership in `3 min 30 sec`.
+
+![Veeam Explorer for Microsoft Active Directory restore summary confirming 1 object restored for Joao Silva](../assets/screenshots/phase-4-dr-drills/p4-03a-dc01-ad-explorer-restore.png)
+
+![DC01 PowerShell forensic audit showing pre-deletion baseline, ADIdentityNotFoundException, and post-restore j.silva and GRP_Finance verification](../assets/screenshots/phase-4-dr-drills/p4-03b-dc01-ad-powershell-verify.png)
+
+### 4.4 Linux Block-Level Snapshot & CBT Incremental Chain (`Backup-Lin-LINUX01`)
+
+- **Verification Goal:** Confirm `Backup-Lin-LINUX01` executed via `veeamblksnap`/`bdevfilter` to `REPO01-Hardened-XFS` with `Success` (`0` warnings/errors), reading only `64 MB` from `/dev/sda` in `0:00:01` (`104.6 MB/s`, `15.3 MB` transferred / `4.2x` reduction) with zero corrupted blocks.
+
+![Backup-Lin-LINUX01 CBT Incremental session showing 64 MB sda delta read in 1 second with 4.2x data reduction](../assets/screenshots/phase-4-dr-drills/p4-04-linux01-backup-chain.png)
+
+### 4.5 Fire Drill 3: Timed Linux File-Level Recovery (`/srv/appdata` — `3 min 20 sec`)
+
+- **Verification Goal:** Prove granular Linux FLR after `rm -rf /srv/appdata`, confirming `16` items (`16.7 KB`, `0` errors) restored to `linux01.lab.internal`, `4/4 OK` SHA-256 baseline verification, SQLite `PRAGMA integrity_check` (`ok`, `4` rows), Nginx `HTTP/1.1 200 OK`, and preserved `2750 sysadmin:www-data` setgid permissions in `3 min 20 sec`.
+
+![Veeam File-Level Recovery dialog confirming 16 items restored to linux01.lab.internal with zero errors](../assets/screenshots/phase-4-dr-drills/p4-05a-linux01-flr-restore.png)
+
+![LINUX01 terminal verifying 4/4 OK SHA-256 baseline, SQLite integrity check, Nginx HTTP 200 OK, and 2750 sysadmin:www-data permissions](../assets/screenshots/phase-4-dr-drills/p4-05b-linux01-sha256-verify.png)
+
+### 4.6 Offsite Immutable S3 Backup Copy (`Copy-Offsite-MinIO-S3`)
+
+- **Verification Goal:** Confirm 3-2-1-1-0 offsite replication of both `Backup-Win-DC01` (`14.5 GB` in `31:59`) and `Backup-Lin-LINUX01` (`2.7 GB` in `16:43`; `30.0 GB` read -> `17.2 GB` transferred / `1.7x`) to `REPO01-MinIO-S3-Immutable`, with `Versioning: Enabled`, `Anonymous: Disabled`, `31,677` objects (`18 GiB`) under `veeam-s3-copy/Veeam/Backup/veam-backups`, and `11 GB` free on `/mnt/minio` (`64%` used).
+
+![Copy-Offsite-MinIO-S3 immediate backup copy session showing Success for both Backup-Win-DC01 and Backup-Lin-LINUX01](../assets/screenshots/phase-4-dr-drills/p4-06a-s3-backup-copy-success.png)
+
+![REPO01 local console mc stat, mc du showing 31677 objects totaling 18 GiB, and df -hT confirming 64 percent usage on /mnt/minio](../assets/screenshots/phase-4-dr-drills/p4-06b-minio-s3-objects-verify.png)
+
+### 4.7 Control-Plane IAM Hardening: 3-Tier Named RBAC, TOTP MFA & Four-Eyes (`VEEAM01`)
+
+- **Verification Goal:** Confirm removal of the default local `Administrators` security group, enforcement of 3 named local accounts (`veeam_operator` Backup Operator, `veeam_sec_officer` Security Administrator, `veeamadmin` Backup Administrator with Microsoft Authenticator TOTP MFA), and enabled 7-day Four-Eyes Authorization.
+
+![VEEAM01 Users and Roles Security tab showing three individual named RBAC accounts with default Administrators group removed](../assets/screenshots/phase-4-dr-drills/p4-07a-veeam-iam-rbac-mfa.png)
+
+![VEEAM01 Users and Roles Authorization tab confirming 7-day Four-Eyes Authorization enabled for sensitive operations](../assets/screenshots/phase-4-dr-drills/p4-07b-veeam-foureyes-enabled.png)
+
+### 4.8 Fire Drill 1: Dual-Layer Immutability Tamper Proof (`0s` Blocked)
+
+- **Verification Goal:** Prove ransomware deletion resistance across both immutable tiers on `REPO01`'s local console: Linux `lsattr` confirming `i` flags on all 4 `.vbk`/`.vib` files with `sudo rm -rf` blocked (`Operation not permitted`) while the `15G` `.vbk` survives intact, and `mc retention info` confirming active `COMPLIANCE`-mode S3 Object Lock on `veam-backups`.
+
+![REPO01 local console showing lsattr immutable i flags, sudo rm -rf returning Operation not permitted, and intact 15G vbk file](../assets/screenshots/phase-4-dr-drills/p4-08a-repo01-xfs-immutability-blocked.png)
+
+![REPO01 local console mc retention info confirming active COMPLIANCE-mode S3 Object Lock on BackupInfo and CloudStg data blocks](../assets/screenshots/phase-4-dr-drills/p4-08b-minio-s3-objectlock-proof.png)
+
+</details>
+
+## Upcoming Evidence Sections (Phases 5–7)
+
+Evidence sections for **Phase 5** (Controlled Failures `INC-001`–`INC-003`), **Phase 6** (`backup_health_report.py` + `daily_backup_report.html`), and **Phase 7** (Bonus Kasten K10 / Storage Telemetry) will be appended as each phase PR merges.
