@@ -1,4 +1,4 @@
-# Infrastructure Config, Paths, Services & Snapshot Reference (As of Phase 2.4)
+# Infrastructure Config, Paths, Services & Snapshot Reference (As of Phase 4)
 
 > Companion technical reference for the **Enterprise Backup Operations, Incident Response & Automation Lab**. Stores exact service names, filesystem paths, certificates, repository parameters, and verified portfolio evidence omitted from the high-level Master Runbook.
 
@@ -42,6 +42,23 @@
 * **Registered Veeam Backup Repositories:**
   * **`REPO01-Hardened-XFS`:** Hardened Linux Repository | Host: `repo01.lab.internal` | Path: `/backups` | Capacity: `49.9 GB` | XFS Fast Clone enabled | 7-day immutability | Mount Server: `VEEAM01` (`D:\IRCache`).
   * **`REPO01-MinIO-S3-Immutable`:** S3-Compatible Object Storage (`S3-integrated`) | Endpoint: `https://repo01.lab.internal:9000` | Region: `us-east-1` | Gateway: `VEEAM01` | Credentials: `svc_minio_veeam` | Bucket: `veeam-s3-copy` (manual, Object Lock enabled) | Folder: `veam-backups` *(exact live spelling — metadata under `Veeam/Backup/veam-backups/`)* | Capacity: `29.9 GB` | 7-day immutability.
+
+### Phase 4 Protection Groups, Backup Jobs & Configuration Backup
+
+* **Windows Protection Group (`PG-Windows-DC`):** Manages `dc01.lab.internal` (`192.168.74.10`) using `LAB\svc_veeam_backup`; Veeam Agent for Microsoft Windows `v13.1.2.812` installed with `VeeamVolumeCT` CBT driver active and automatic reboot disabled.
+* **Encrypted Configuration Backup:** AES encryption enabled on `.bco` exports with dedicated offline passphrase; verified clean execution (AWS/Azure plugin warning expected per `CHG-005`).
+* **Job 1 (`Backup-Win-DC01`):** Windows Agent Backup (Server, Managed by backup server), Entire computer, target `REPO01-Hardened-XFS`, 7-day retention, Forward Incremental + Saturday Synthetic Full, Application-Aware Processing (VSS — Require successful processing + Process transaction logs), scheduled Daily at `22:00` (24h RPO).
+* **Job 2 (`Backup-Lin-LINUX01`):** Linux Agent Backup (Server, Managed by backup server), Entire computer (`veeamblksnap`/`bdevfilter`), target `REPO01-Hardened-XFS`, 7-day retention, Forward Incremental + Saturday Synthetic Full, scheduled Daily at `22:30` (staggered 30m window, 24h RPO).
+* **Copy Job (`Copy-Offsite-MinIO-S3`):** Immediate copy (mirroring) for `Backup-Win-DC01` and `Backup-Lin-LINUX01`, target `REPO01-MinIO-S3-Immutable` (`veeam-s3-copy` / `veam-backups`), 7-day retention, Direct transfer, continuous schedule.
+
+### Control-Plane IAM Hardening (RBAC, MFA & Four-Eyes)
+
+* **Security Group Removal:** Default local `Administrators` security group removed from Veeam **Users and Roles**.
+* **Named RBAC Accounts:**
+  * `VEEAM01\veeamadmin` -> **Backup Administrator** (Microsoft Authenticator TOTP MFA enrolled and verified).
+  * `VEEAM01\veeam_operator` -> **Backup Operator** (standard local user; no OS `Administrators` membership).
+  * `VEEAM01\veeam_sec_officer` -> **Security Administrator** (standard local user; no OS `Administrators` membership; Four-Eyes approver).
+* **Authorization Policy:** Global TOTP MFA enabled; **Four-Eyes Authorization** enabled (`Require additional approval for sensitive operations`, `7`-day automatic rejection).
 
 ## 2. REPO01 (`192.168.74.30` — Ubuntu 24.04 LTS Server, Standalone)
 
@@ -97,7 +114,13 @@
   * DKMS & Modules: `blksnap/13.1.2.11` installed for `7.0.0-30-generic` and `7.0.0-44-generic` (`x86_64`); `veeamblksnap.ko.zst` and `bdevfilter.ko.zst` verified live-loaded via `modprobe`.
   * Active systemd Units & Sockets: `veeamservice.service`, `veeamdeployment.service` (`:6160`), `veeamtransport.service` (`:6162`), `veeamenvironment.service`, `veeamimmurepo.service` (`veeamnetfsmount.service` inactive/dead as expected).
 
-## 4. VMware Workstation Cold Snapshot Catalog
+## 4. DC01 (`192.168.74.10`) Backup Integration Baseline
+
+* **VM Hardware Specs:** 1 vCPU (1 processor, 1 core), 2.5 GB RAM (`2559 MB`), 60 GB thin disk (`58.3 GB` `C:` volume), Windows Server 2025 (24H2, Build `10.0.26100`).
+* **Scoped Domain Firewall Rules:** Inbound TCP `6160` restricted to `VEEAM01` (`192.168.74.20`); inbound TCP `6162` and `2500-3300` restricted to `VEEAM01` and `REPO01` (`192.168.74.30`); WMI and Remote Service Management enabled on Domain profile.
+* **Service Account & Agent Services:** `LAB\svc_veeam_backup` (`PasswordNeverExpires`, `ChangePasswordAtLogon = $false`) verified via `ADMIN$`; Veeam Agent `v13.1.2.812` + `VeeamVolumeCT.sys` (`Running` / `Boot`); `VeeamDeploySvc` set to Delayed Auto-Start (`sc.exe config VeeamDeploySvc start= delayed-auto`) to avoid boot-time SCM/WMI contention with `NTDS`/`DNS` on 1 vCPU.
+
+## 5. VMware Workstation Cold Snapshot Catalog
 
 | VM | Snapshot Name | State Captured |
 | :--- | :--- | :--- |
@@ -108,8 +131,12 @@
 | `LINUX01` | `Phase3.1_LINUX01_Base_OS` | Ubuntu 26.04.1 LTS (`7.0.0-44-generic`), `192.168.74.40`, `1.5 GB` RAM, `20 GB` `ext4` + `1 GiB` swap, NTP, `open-vm-tools`, UFW `22/tcp` |
 | `LINUX01` | `Phase3_LINUX01_Agent_Deployed` | `nginx/1.28.3`, `/srv/appdata` (`sysadmin:www-data`, `setgid`), external SHA-256 manifest, UFW Veeam rules, Veeam Agent `v13.1.2.11` + `blksnap` verified |
 | `VEEAM01` | `Phase3_VEEAM01_PG_Linux_Ready` | `linux01.lab.internal` added to `hosts` and `PG-Linux-Production` with Veeam Agent `v13.1.2.11` deployed (`Online`/`Installed`) |
+| `DC01` | `Post-Phase4-32110-DR-Verified` | (`2026-12-07`, Cold) Agent `v13.1.2.812`, `VeeamVolumeCT` active, scoped Domain firewall rules, `VeeamDeploySvc` `delayed-auto`, Fire Drill 2 AD restore verified |
+| `VEEAM01` | `Post-Phase4-32110-DR-Verified` | (`2026-12-07`, Cold) Encrypted `.bco`, 3 backup/copy jobs green, 3-tier named RBAC + Microsoft Authenticator TOTP MFA + 7-day Four-Eyes enabled |
+| `REPO01` | `Post-Phase4-32110-DR-Verified` | (`2026-12-07`, Cold) `DC01` + `LINUX01` immutable XFS chains (42% used) + MinIO `COMPLIANCE` S3 copy (`31,677` objects, 64% used), Fire Drill 1 verified |
+| `LINUX01` | `Post-Phase4-32110-DR-Verified` | (`2026-12-07`, Cold) `Backup-Lin-LINUX01` Active Full + CBT Incremental verified, Fire Drill 3 `/srv/appdata` FLR + `4/4 OK` SHA-256 verified |
 
-## 5. Verified Portfolio Screenshot Index (Phases 1–3)
+## 6. Verified Portfolio Screenshot Index (Phases 1–4)
 
 All curated portfolio captures live under `assets/screenshots/` and are presented in [Verification Evidence Gallery](evidence.md). Intermediate setup captures (including `2.4.6_Remediation.png` and pre-lockdown captures) are archived locally outside Git.
 
@@ -139,3 +166,21 @@ All curated portfolio captures live under `assets/screenshots/` and are presente
 * `p3-02-linux01-nginx-sqlite-sha256.png`: Active `nginx/1.28.3` (`HTTP/1.1 200 OK`), `/srv/appdata` directory tree, SQLite `PRAGMA integrity_check` (`ok`, 4 rows), `4/4` `sha256sum -c` OK, UFW `22/tcp` & `80/tcp`, and `999Mi` RAM available at `1.5 GB`.
 * `p3-03-linux01-agent-blksnap.png`: `sudo veeamconfig --version` (`v13.1.2.11`), DKMS `blksnap/13.1.2.11` installed for `7.0.0-44-generic`, `veeamblksnap`/`bdevfilter` loaded, active `veeam*` services, listening `:6160/:6162`, `sysadmin:www-data` (setgid) permissions, `4/4 OK` checksums, and full SHA-256 baseline manifest.
 * `p3-04-veeam01-pg-linux-online.png`: Veeam Console `PG-Linux-Production` displaying `linux01.lab.internal` (`192.168.74.40`) as `Online`, `Backup agent: Installed`, and `Ubuntu 26.04.1 LTS`.
+
+### Phase 4 (`assets/screenshots/phase-4-dr-drills/`)
+
+| File | Description |
+| :--- | :--- |
+| `p4-01-dc01-pg-agent-online.png` | `PG-Windows-DC` showing `dc01.lab.internal` Online with Veeam Agent `v13.1.2.812` installed on Windows Server 2025 |
+| `p4-02-dc01-backup-chain-vss.png` | `Backup-Win-DC01` CBT Incremental session confirming VSS snapshot, `[CBT]` read, and NTDS transaction log truncation |
+| `p4-03a-dc01-ad-explorer-restore.png` | Fire Drill 2: Veeam Explorer for Active Directory confirming 1 object (`Joao Silva`) restored with 0 errors |
+| `p4-03b-dc01-ad-powershell-verify.png` | Fire Drill 2: `DC01` PowerShell forensic sequence showing deletion (`ADIdentityNotFoundException`) through verified `j.silva` and `GRP_Finance` recovery |
+| `p4-04-linux01-backup-chain.png` | `Backup-Lin-LINUX01` CBT Incremental session showing `64 MB` `sda` delta read in `0:00:01` (`4.2x` reduction) |
+| `p4-05a-linux01-flr-restore.png` | Fire Drill 3: Veeam File-Level Recovery dialog confirming 16 items (`16.7 KB`) restored to `linux01.lab.internal` in `00:00:01` |
+| `p4-05b-linux01-sha256-verify.png` | Fire Drill 3: `LINUX01` terminal verifying `4/4 OK` SHA-256 baseline, SQLite `ok` (4 rows), Nginx `HTTP/1.1 200 OK`, and `2750 sysadmin:www-data` |
+| `p4-06a-s3-backup-copy-success.png` | `Copy-Offsite-MinIO-S3` job session showing Success (`0` errors) for both `Backup-Win-DC01` and `Backup-Lin-LINUX01` |
+| `p4-06b-minio-s3-objects-verify.png` | `REPO01` local console `mc stat`, `mc du` (`31,677` objects / `18 GiB`), and `df -hT /mnt/minio` (`64%` used) |
+| `p4-07a-veeam-iam-rbac-mfa.png` | `VEEAM01` Users and Roles **Security** tab showing 3 named local accounts (`veeam_operator`, `veeam_sec_officer`, `veeamadmin`) with default `Administrators` group removed |
+| `p4-07b-veeam-foureyes-enabled.png` | `VEEAM01` Users and Roles **Authorization** tab confirming 7-day Four-Eyes Authorization enabled |
+| `p4-08a-repo01-xfs-immutability-blocked.png` | Fire Drill 1: `REPO01` local console showing `lsattr` `i` flags on all 4 `.vbk`/`.vib` files, `sudo rm -rf` returning `Operation not permitted`, and `15G` `.vbk` intact |
+| `p4-08b-minio-s3-objectlock-proof.png` | Fire Drill 1: `REPO01` local console `mc retention info` confirming active `COMPLIANCE`-mode S3 Object Lock on `veam-backups` |

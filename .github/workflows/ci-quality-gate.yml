@@ -47,7 +47,7 @@ jobs:
           done
 
           # 2. Confirm historical Change Control rows remain intact
-          for chg in "CHG-001" "CHG-002" "CHG-003" "CHG-004" "CHG-005" "CHG-006" "CHG-007"; do
+          for chg in "CHG-001" "CHG-002" "CHG-003" "CHG-004" "CHG-005" "CHG-006" "CHG-007" "CHG-008"; do
             grep -qF "$chg" "$FILE" || {
               echo "::error::Historical Change Control record '$chg' was removed from $FILE"
               exit 1
