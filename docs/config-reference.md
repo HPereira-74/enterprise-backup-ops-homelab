@@ -1,4 +1,4 @@
-# Infrastructure Config, Paths, Services & Snapshot Reference (As of Phase 4)
+# Infrastructure Config, Paths, Services & Snapshot Reference (As of Phase 5)
 
 > Companion technical reference for the **Enterprise Backup Operations, Incident Response & Automation Lab**. Stores exact service names, filesystem paths, certificates, repository parameters, and verified portfolio evidence omitted from the high-level Master Runbook.
 
@@ -50,6 +50,11 @@
 * **Job 1 (`Backup-Win-DC01`):** Windows Agent Backup (Server, Managed by backup server), Entire computer, target `REPO01-Hardened-XFS`, 7-day retention, Forward Incremental + Saturday Synthetic Full, Application-Aware Processing (VSS — Require successful processing + Process transaction logs), scheduled Daily at `22:00` (24h RPO).
 * **Job 2 (`Backup-Lin-LINUX01`):** Linux Agent Backup (Server, Managed by backup server), Entire computer (`veeamblksnap`/`bdevfilter`), target `REPO01-Hardened-XFS`, 7-day retention, Forward Incremental + Saturday Synthetic Full, scheduled Daily at `22:30` (staggered 30m window, 24h RPO).
 * **Copy Job (`Copy-Offsite-MinIO-S3`):** Immediate copy (mirroring) for `Backup-Win-DC01` and `Backup-Lin-LINUX01`, target `REPO01-MinIO-S3-Immutable` (`veeam-s3-copy` / `veam-backups`), 7-day retention, Direct transfer, continuous schedule.
+* **Global Storage Alerting & Post-Phase-5 Capacity State (`2026-12-10`, `CHG-009`):**
+  * Veeam Console **Options -> Notifications -> Backup storage**: `Warn me when free disk space is below` raised from `10%` to **`20%`** (aligns live console alerting with `>80%` threshold monitoring).
+  * `REPO01-Hardened-XFS` (`/dev/sdb1` -> `/backups`, `50G` XFS): **`53%` used** (`23.7 GB` free of `49.9 GB` in Veeam Console).
+  * `REPO01-MinIO-S3-Immutable` (`/dev/sdc1` -> `/mnt/minio`, `30G` XFS): **`84%` used** (`4.6 GB` free of `29.9 GB` after mirroring Phase 5 incrementals; `Copy-Offsite-MinIO-S3` paused post-sync to preserve 7-day `COMPLIANCE` Object Lock headroom until ~`2026-12-14`).
+  * Veeam v13 PowerShell note: `Veeam.Backup.PowerShell` requires PowerShell `7.6+` (`pwsh.exe`) and enforces `KB4535` (blocks `Connect-VBRServer` for MFA-enabled `VEEAM01\veeamadmin`), validating Phase 6's read-only REST API collector architecture (`VEEAM01\veeam_viewer`).
 
 ### Control-Plane IAM Hardening (RBAC, MFA & Four-Eyes)
 
@@ -136,7 +141,7 @@
 | `REPO01` | `Post-Phase4-32110-DR-Verified` | (`2026-12-07`, Cold) `DC01` + `LINUX01` immutable XFS chains (42% used) + MinIO `COMPLIANCE` S3 copy (`31,677` objects, 64% used), Fire Drill 1 verified |
 | `LINUX01` | `Post-Phase4-32110-DR-Verified` | (`2026-12-07`, Cold) `Backup-Lin-LINUX01` Active Full + CBT Incremental verified, Fire Drill 3 `/srv/appdata` FLR + `4/4 OK` SHA-256 verified |
 
-## 6. Verified Portfolio Screenshot Index (Phases 1–4)
+## 6. Verified Portfolio Screenshot Index (Phases 1–5)
 
 All curated portfolio captures live under `assets/screenshots/` and are presented in [Verification Evidence Gallery](evidence.md). Intermediate setup captures (including `2.4.6_Remediation.png` and pre-lockdown captures) are archived locally outside Git.
 
@@ -184,3 +189,17 @@ All curated portfolio captures live under `assets/screenshots/` and are presente
 | `p4-07b-veeam-foureyes-enabled.png` | `VEEAM01` Users and Roles **Authorization** tab confirming 7-day Four-Eyes Authorization enabled |
 | `p4-08a-repo01-xfs-immutability-blocked.png` | Fire Drill 1: `REPO01` local console showing `lsattr` `i` flags on all 4 `.vbk`/`.vib` files, `sudo rm -rf` returning `Operation not permitted`, and `15G` `.vbk` intact |
 | `p4-08b-minio-s3-objectlock-proof.png` | Fire Drill 1: `REPO01` local console `mc retention info` confirming active `COMPLIANCE`-mode S3 Object Lock on `veam-backups` |
+
+### Phase 5 (`assets/screenshots/phase-5-incidents/`)
+
+| File | Description |
+| :--- | :--- |
+| `p5-01-inc001-veeam-vss-failed.png` | `INC-001`: `Backup-Win-DC01` session showing `Status: Failed` (`04:47`, 3 VSS retries) with `Cannot contact the VSS engine ... Code:0x80042302` |
+| `p5-02-inc001-dc01-eventviewer-rca.png` | `INC-001`: `DC01` one-screen forensic correlation showing `VSS` (`Stopped`/`Disabled`), `System` Event ID `7040`, `Application` Event IDs `8193`/`13` (`hr = 0x80070422`), and `Job.Backup.log` lines `7265`–`7268` |
+| `p5-03-inc001-veeam-vss-recovered.png` | `INC-001`: `Backup-Win-DC01` post-remediation recovery session (`Status: Success`, `0` warnings/errors, `04:27`, `220 MB/s`, `524.7 MB` transferred at `6.3x`) after restoring `VSS` and clearing `KB4482` |
+| `p5-04-inc002-veeam-firewall-failed.png` | `INC-002`: `Backup-Lin-LINUX01` session showing `Status: Failed` (`10:34`) after snapshot creation with `Failed to connect to the endpoint [192.168.74.30:2500]. Connection timed out` |
+| `p5-05-inc002-linux01-network-rca.png` | `INC-002`: Combined `LINUX01` + `VEEAM01` diagnostics showing `ss -tulpn` (`:6160`/`:6162` listening), `ufw status numbered` (`DENY` rules `[1]`–`[5]`), `Test-NetConnection` (`6160=True`, `6162=False`), and `/var/log/veeam/.../Job.log` `system:110` timeout |
+| `p5-06-inc002-veeam-recovered.png` | `INC-002`: `Backup-Lin-LINUX01` post-remediation recovery session (`Status: Success`, `0` warnings/errors, `02:37`, `5 GB` processed, `16 MB` transferred at `4.9x`) |
+| `p5-07a-inc003-repo01-df-85pct.png` | `INC-003`: `REPO01` local console `df -hT /backups/` confirming `/dev/sdb1` (XFS, `50G`) pushed to `85%` (`43G` used / `7.8G` avail) via `fallocate -l 16G` |
+| `p5-07b-inc003-veeam-low-space.png` | `INC-003`: Veeam Console Backup Repositories view confirming `REPO01-Hardened-XFS` at `7.7 GB` free of `49.9 GB` (`15.4%` free / `84.6%` used, breaching `20%` threshold) with `25.2 GB` Veeam `Used Space` |
+| `p5-08-inc003-repo01-capacity-recovered.png` | `INC-003`: Veeam `Configuration Database Resynchronize` (`Status: Success`, immutability synced) confirming `REPO01-Hardened-XFS` restored to `23.7 GB` free of `49.9 GB` (`52.5%` used) after cleanup |

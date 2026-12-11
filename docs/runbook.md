@@ -6,15 +6,13 @@
 >
 > **Target Role:** Junior Backup & Data Protection Sysadmin (Windows & Linux)
 >
-> **Project Status:** 🔵 In Progress (Phase 4 Complete → Phase 5: Controlled Failure, Log Analysis & Formal Incident Reports)  
->
-> **Last Updated:** 2026-12-07
+> **Project Status:** 🔵 In Progress (Phase 5 Complete → Phase 6: Operational Automation - Python + HTML/CSS/JS Daily Health Report)
 >
 > **Domain:** `lab.internal` (NetBIOS: `LAB`)
 >
 > **Start Date:** 2026-11-21
 >
-> **Last Updated:** 2026-12-05
+> **Last Updated:** 2026-12-10
 
 ## 1. Context, Objectives & Enterprise Alignment
 
@@ -195,15 +193,15 @@ Designing reliable infrastructure within tight physical limits is a core systems
 
 * [x] **Fire Drill 3 (Linux File-Level Recovery):** Deleted `/srv/appdata` on `LINUX01`, restored all 16 items (`16.7 KB`, 0 errors) via Veeam FLR in **`3 min 20 sec`**, and verified `4/4 OK` SHA-256 baseline, SQLite `PRAGMA integrity_check` (`ok`, 4 rows), Nginx `HTTP/1.1 200 OK`, and `2750 sysadmin:www-data` permissions.
 
-### Phase 5: Controlled Failure, Log Analysis & Formal Incident Reports
+### Phase 5: Controlled Failure, Log Analysis & Formal Incident Reports ✅
 
 **Goal:** Prove L1/L2 backup troubleshooting discipline, log reading, and escalation judgment.
 
-* [ ] **Incident 1 (Windows VSS / Credential Failure):** Intentionally break the backup service credential or stop the Volume Shadow Copy  `VSS` service on `DC01` → run backup → inspect Veeam Job Logs & Windows Event Viewer  `Application` / `System`logs) → document root cause, resolution, and L2 escalation triggers in Section 7.
+* [x] **Incident 1 (`INC-001` — Windows VSS Failure on `DC01`, Track A):** Disabled `VSS` on `DC01` → triggered `Backup-Win-DC01` (`Code:0x80042302` after 3 retries) → correlated `C:\ProgramData\Veeam\Endpoint\Backup-Win-DC01\Job.Backup.log` with Windows `System` Event ID `7040` and `Application` Event IDs `8193`/`13` (`0x80070422`) → remediated `VSS` to `Manual`/Running (writers `[1] Stable`), resolved organic `KB4482` repository time-shift lock on `REPO01`, verified zero-warning rerun (`04:27`, `524.7 MB` transferred) and recursive `lsattr` `i` flags, and documented L2/Windows escalation criteria in Section 7 and `incidents/INC-001.md`.
 
-* [ ] **Incident 2 (Linux Network / Firewall or Permission Failure):** Intentionally block the agent port via `ufw` on `LINUX01` (or break mount permissions) → run backup → inspect `/var/log/veeam/` and `ss -tulpn` / `ufw status` → fix and document in Section 7.
+* [x] **Incident 2 (`INC-002` — Linux Firewall / Transport Block on `LINUX01`, Track B):** Blocked Veeam transport (`6162/tcp`) and data-transfer (`2500:3300/tcp`) paths via top-priority `ufw` rules on `LINUX01` → triggered `Backup-Lin-LINUX01` (`Failed to connect to the endpoint [192.168.74.30:2500]. Connection timed out`) → correlated `/var/log/veeam/` (`system:110`), `ss -tulpn`, `ufw status numbered`, and `VEEAM01` `Test-NetConnection` (`6160=True`, `6162=False`) → removed temporary rules, verified clean rerun (`02:37`, `16 MB` transferred), and documented L2/Network escalation criteria in Section 7 and `incidents/INC-002.md`.
 
-* [ ] **Incident 3 (Capacity Threshold Simulation):** Use `fallocate`to push the 50 GB `/backups` volume above 80% capacity → confirm alert detection in our automated health report → clean up safely.
+* [x] **Incident 3 (`INC-003` — Repository Capacity Threshold Simulation >80% on `REPO01`, Track C):** Set Veeam low-space warning threshold to `20%` free (`80%` used) → used `fallocate -l 16G` via `REPO01` local console (SSH permanently disabled) to push `/backups` (`/dev/sdb1`) to `85%` (`7.8G` avail / Veeam `7.7 GB` free of `49.9 GB`) → removed test file cleanly (`53%` used / Veeam `23.7 GB` free after clean rescan) → re-enabled `Copy-Offsite-MinIO-S3` (confirming live `20%` warning on `/mnt/minio` at `84%` / `4.6 GB` free) and paused copy mirroring to preserve S3 `COMPLIANCE` headroom ahead of Phase 6.
 
 ### Phase 6: Operational Automation - Python + HTML/CSS/JS Daily Health Report
 
@@ -247,6 +245,7 @@ Designing reliable infrastructure within tight physical limits is a core systems
 | `CHG-006` | `2026-11-29` | `LINUX01` & `VEEAM01` | Deploy `LINUX01` (`192.168.74.40`, Ubuntu 26.04.1 LTS, kernel `7.0.0-44-generic`, 1 vCPU, 1.5 GB RAM, 20 GB thin `ext4`, `1 GiB` `/swap.img`, static `/etc/hosts`, NTP, UFW); configure `nginx/1.28.3` + `/srv/appdata` (`sysadmin:www-data`, `setgid`, SQLite DB + configs + external `444` SHA-256 manifest); pre-install kernel headers/DKMS and open UFW ports (`80`, `6160` from `VEEAM01`, `6162`, `2500:3300/tcp`); add `linux01.lab.internal` to `VEEAM01` `hosts` and `PG-Linux-Production`, push Veeam Agent for Linux `v13.1.2.11`, verify `blksnap`/`bdevfilter` live load, and capture Phase 3 cold snapshots | Revert to `Phase3.1_LINUX01_Base_OS` & `Phase2.4_VEEAM01_Repos_Registered` snapshots | ✅ Complete |
 | `CHG-007` | `2026-12-03` | All 4 VMs (Host Migration) | Cold-migrated all 4 VMs from Laptop 1 mechanical HDD (`D:\VMWARE\VM\`) to Laptop 2 NVMe SSD (`Lenovo 82XM`, Ryzen 7 5825U, 13.84 GB usable RAM, `WD PC SN5000S` 1 TB NVMe under `C:\VMWARE\VM\`) via temporary read-only SMB + `robocopy` (cleaned up post-transfer); matched `VMnet8` (`192.168.74.0/24`), disconnected all virtual ISO paths, applied Defender exclusion, VMware reserved RAM (9.5–10.0 GB), and `mks.enableVulkanPresentation = "FALSE"`; rebuilt deleted `REPO01` 50 GB `/backups` VMDK (`REPO01-Backups-50G.vmdk`) with exact XFS Fast Clone UUID `5b7021af-7b55-45ff-a539-9497877b2412` and fresh cold snapshot `Phase2.4_REPO01_Hardened_PC2_Rebuilt`; validated Track A 2-min stress test (19% peak CPU, 9.5% avg NVMe, 0 queue, 170.6 MB/s peak) and Track B `LINUX01` runtime parity | Cold VM folders preserved untouched on Laptop 1 `D:\VMWARE\VM\` as fallback; per-VM cold snapshots verified on Laptop 2 (`Phase2.4_REPO01_Hardened_PC2_Rebuilt` on `REPO01`) | ✅ Complete |
 | `CHG-008` | `2026-12-07` | `DC01`, `LINUX01`, `VEEAM01`, `REPO01` | Executed Phase 4 end-to-end 3-2-1-1-0 backup operations: encrypted `.bco` config backup; deployed `PG-Windows-DC` Agent `v13.1.2.812` + scoped `DC01` firewall rules + `VeeamDeploySvc` `delayed-auto`; ran `Backup-Win-DC01` (VSS/CBT), `Backup-Lin-LINUX01` (`veeamblksnap`), and `Copy-Offsite-MinIO-S3`; hardened `VEEAM01` with 3-tier named RBAC, TOTP MFA, and 7-day Four-Eyes Authorization; passed Fire Drills 1–3 (`0s` / `3m 30s` / `3m 20s`); captured `Post-Phase4-32110-DR-Verified` cold snapshots across all 4 VMs | Revert affected VMs to pre-Phase-4 cold snapshots; delete created backup jobs and test markers | ✅ Complete |
+| `CHG-009` | `2026-12-10` | `DC01`, `LINUX01`, `REPO01`, `VEEAM01` | Executed Phase 5 controlled failure drills (`INC-001` Windows `VSS` disabled on `DC01`, `INC-002` UFW transport/data-mover block on `LINUX01`, `INC-003` `fallocate` >80% capacity simulation on `REPO01` `/backups`); resolved organic `KB4482` repository time-shift lock (`retainLock`) on `REPO01` local console; raised Veeam global low-space warning threshold to 20% (`Options -> Notifications`); archived 9 forensic screenshots (`p5-01`–`p5-08`) and formal reports (`incidents/INC-001.md`–`INC-003.md`); paused `Copy-Offsite-MinIO-S3` post-sync (`/mnt/minio` at 84% / 4.6 GB free) to preserve 7-day WORM headroom for Phase 6 | Revert `VSS`, UFW rules, or `/backups` test files; revert VMs to `Post-Phase4-32110-DR-Verified` cold snapshots if required | ✅ Complete |
 
 | Recovery Drill | Target Workload | Backup Type Used | Target RPO | Measured RTO | Verification Method | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -284,51 +283,67 @@ Post-Phase-4 `REPO01` storage capacity: `/backups` (XFS, 50 GB LUN) at **42% use
 
 * **Phase 4 (`2026-12-07`):** Completed end-to-end 3-2-1-1-0 backup operations across Windows (`DC01`), Linux (`LINUX01`), Hardened XFS (`REPO01`), and MinIO S3 Object Lock (`CHG-008`). Hardened `VEEAM01` with 3-tier named RBAC, Microsoft Authenticator TOTP MFA, and 7-day Four-Eyes Authorization; passed Fire Drills 1–3 (`0s` blocked, `3 min 30 sec` AD restore, `3 min 20 sec` Linux FLR); archived all 13 verified screenshots (`p4-01` through `p4-08b`) and captured cold snapshots named `Post-Phase4-32110-DR-Verified` across all 4 VMs (`DC01`, `VEEAM01`, `REPO01`, `LINUX01`).
 
+* **Phase 5 (`2026-12-10`):** Executed three controlled failure drills under strict Track A/B/C RAM isolation (`Copy-Offsite-MinIO-S3` disabled during drills to protect `/mnt/minio` WORM headroom) and resolved four organic operational issues (`CHG-009`). Completed `INC-001` (Windows `VSS` disabled on `DC01`, `0x80042302` / `0x80070422` RCA across `Job.Backup.log` and Event IDs `7040`/`8193`/`13`), cleared an organic `KB4482` repository time-shift lock on `REPO01` local console (`chattr -i /etc/veeam/immureposvc/retainLock` + `veeamtransport.service` restart), and verified clean `Backup-Win-DC01` recovery (`04:27`, `524.7 MB` transferred, `i` flags confirmed recursively). Completed `INC-002` (UFW rules blocking `6162/tcp` and `2500:3300/tcp` on `LINUX01`, `system:110` timeout against `192.168.74.30:2500`, `ss -tulpn` / `ufw` / `Test-NetConnection` correlation, clean rerun in `02:37`). Completed `INC-003` (raised Veeam repository warning threshold to `20%` free, pushed `/backups` to `85%` / `7.7 GB` free via local-console `fallocate -l 16G`, cleaned back to `53%` / `23.7 GB` free). Post-drill S3 copy sync pushed `/mnt/minio` to `84%` (`4.6 GB` free), firing Veeam's live `20%` low-space alert; paused `Copy-Offsite-MinIO-S3` until Phase 4 7-day `COMPLIANCE` lock rolls off (`~2026-12-14`). Archived 9 screenshots (`p5-01`–`p5-08`) and standalone incident reports (`incidents/INC-001.md`–`INC-003.md`).
+
 * **Phase 6  `[YYYY-MM-DD]`:** `[Record Python version, data collection method, and link/screenshot of daily_backup_report.html]`
 
 ## 7. Formal Incident Reports & Troubleshooting Log
 
 > Document both **real accidental errors** encountered during setup and the **controlled failures** executed in Phase 5.
 
-### Incident Report Template - `INC-001`*(Controlled Failure: Windows VSS / Credentials)*
+### Incident Report - INC-001 *(Controlled Failure: Windows VSS Service Disabled)*
 
-* **Date / Severity:** `[YYYY-MM-DD]`| **Severity:** P2 (Backup Job Failure)
+* **Date / Severity:** `2026-12-10` | **Severity:** P2 (Tier-0 Domain Controller Backup Job Failure)
 
-* **Affected System:** `DC01` `192.168.74.10` - Job `Backup-Win-DC01`
+* **Affected System:** `DC01` (`192.168.74.10`) — Job `Backup-Win-DC01` | Full Report: [INC-001](../incidents/INC-001.md)
 
-* **Symptom:** `[Exact error message from Veeam console]`
-
-* **Log Analysis Performed:**
-
-  * *Veeam Logs  `C:\ProgramData\Veeam\Backup\`:* `[Key log line]`
-
-  * *Windows Event Viewer  `Application`/ `System`:* `[Event ID & source]`
-
-* **Root Cause:** `[Clear 1–2 sentence technical explanation]`
-
-* **Resolution Applied:** `[Exact command/action taken + rerun job result]`
-
-* **Escalation Criteria (When to Escalate to L2/Systems Team):** `[e.g., If VSS writers remain in Failed state after service restart or require DC reboot outside maintenance window]`
-
-### Incident Report Template - `INC-002`*(Controlled Failure: Linux Network / Agent)*
-
-* **Date / Severity:** `[YYYY-MM-DD]`| **Severity:** P2 (Backup Job Failure)
-
-* **Affected System:** `LINUX01` `192.168.74.40` - Job `Backup-Lin-LINUX01`
-
-* **Symptom:** `[Exact error message from Veeam console]`
+* **Symptom:** `Backup-Win-DC01` queued at `12:55:00 PM`, attempted 3 automatic VSS snapshot retries, and failed at `12:59:17 PM` (`04:47`, `Errors: 1`): `Failed to create snapshot: Backup job failed. Cannot contact the VSS engine. Cannot initialize the backup components metadata in preparation for backup. VSS error: . Code:0x80042302`.
 
 * **Log Analysis Performed:**
+  * *Veeam Endpoint Logs (`C:\ProgramData\Veeam\Endpoint\Backup-Win-DC01\Job.Backup.log`, lines 7202–7268):* `[10.12.2026 12:58:56.659] Error (1) VSS error: . Code:0x80042302 at Veeam.EndPoint.SysUtils.CEpSnapshotHolder.WaitForSnapshotCreation()`.
+  * *Windows Event Viewer (`System` / `Application` on `DC01`):* `System` Event ID `7040` (`Service Control Manager`, `12:52:42 PM`) logged `The start type of the Volume Shadow Copy service was changed from demand start to disabled`; `Application` Event IDs `8193` and `13` (`VSS`, `12:58:51 PM`) logged `CoCreateInstance` / `IVssCoordinatorEx2` failure with `hr = 0x80070422` (`The service cannot be started, either because it is disabled...`).
 
-  * *Linux Agent Logs  `/var/log/veeam/`:* `[Key log line]`
+* **Root Cause:** The Windows `Volume Shadow Copy` (`VSS`) service on `DC01` was set to `Disabled`, blocking SCM demand-start when Veeam Agent initiated Application-Aware Processing (`Require successful processing` prevented unsafe crash-consistent fallback on `ntds.dit`).
 
-  * *Network/Firewall Diagnostics  `ss`, `ufw`, `Test-NetConnection`:* `[Command & output]`
+* **Resolution Applied:** Restored `VSS` via `Set-Service -Name VSS -StartupType Manual` and `Start-Service -Name VSS`, confirmed `NTDS`, `System Writer`, and `ASR Writer` in `[1] Stable` state (`vssadmin list writers`), cleared an organic `KB4482` repository time-shift lock on `REPO01`, and reran `Backup-Win-DC01` to clean `Success` (`0` warnings/errors, `04:27`, `220 MB/s`, `26.8 GB` processed, `524.7 MB` transferred at `6.3x`, `i` flags confirmed recursively).
 
-* **Root Cause:** `[Clear 1–2 sentence technical explanation]`
+* **Escalation Criteria (When to Escalate to L2/Systems Team):** Escalate to Windows/AD Systems Engineering if `NTDS`, `System Writer`, or `ASR Writer` remain in `[8]`/`[9] Failed` state after service restart, if remediation requires restarting `NTDS` or rebooting a Domain Controller outside a maintenance window, if Event ID `7040` shows a GPO/security policy repeatedly disabling `VSS`, or if `vssadmin list shadowstorage` indicates shadow storage exhaustion / disk I/O errors (`0x8004230f`/`0x8004231f`).
 
-* **Resolution Applied:** `[Exact fix + verified rerun]`
+### Incident Report - INC-002 *(Controlled Failure: Linux Firewall / Transport Block)*
 
-* **Escalation Criteria (When to Escalate to Network/Security Team):** `[e.g., If failure persists with local firewall open, indicating upstream firewall/VLAN ACL drop]`
+* **Date / Severity:** `2026-12-10` | **Severity:** P2 (Production Linux Backup Job Failure)
+
+* **Affected System:** `LINUX01` (`192.168.74.40`) — Job `Backup-Lin-LINUX01` | Full Report: [INC-002](../incidents/INC-002.md)
+
+* **Symptom:** `Backup-Lin-LINUX01` queued at `4:59:54 PM`, created the local `veeamblksnap` volume snapshot cleanly, and failed at `5:07:05 PM` (`10:34`, `Errors: 1`): `Failed to perform managed backup` / `Failed to connect to the endpoint [192.168.74.30:2500]. Connection timed out`.
+
+* **Log Analysis Performed:**
+  * *Linux Agent Logs (`/var/log/veeam/Backup/Backup-Lin-LINUX01 - linux01.lab.internal/Session_20261210_165958_{282cdba3-509e-429d-b85d-9ae3cab34841}/Job.log`, lines 687–704):* `IP endpoints: [192.168.74.30:6162:...; 192.168.74.30:2500]`, `Connection status: system:110 ( Connection timed out )`, and `ERR |Failed to connect to the endpoint [192.168.74.30:2500]. Connection timed out`.
+  * *Network/Firewall Diagnostics (`ss`, `ufw`, `Test-NetConnection`):* `ss -tulpn` confirmed `veeamtransport` (`:6162`, PID `1150`) and `veeamdeployment` (`:6160`, PID `1296`) actively listening; `ufw status numbered` exposed five top-priority `DENY` rules (`[ 1]`–`[ 5]`) blocking `6162/tcp` and `2500:3300/tcp` above the baseline `ALLOW IN` rules (`[ 6]`–`[10]`); `VEEAM01` `Test-NetConnection linux01.lab.internal` returned `6160 = True` and `6162 = False`.
+
+* **Root Cause:** Top-priority `ufw` rules on `LINUX01` silently dropped TCP SYN packets on both Veeam transport (`6162/tcp`) and dynamic data-mover (`2500:3300/tcp`) paths, severing the data-plane handshake to `REPO01` (`192.168.74.30:2500`) after local snapshot creation.
+
+* **Resolution Applied:** Deleted all five temporary `INC-002` `DENY` rules by exact rule specification (`sudo ufw delete ...`), restored the 5-rule Phase 3 baseline (`22`, `80`, `6160`, `6162`, `2500:3300/tcp`), confirmed `REPO01:6162` open and `Test-NetConnection` `6162 = True`, and reran `Backup-Lin-LINUX01` to `Success` (`0` warnings/errors, `02:37`, `5 GB` processed, `79 MB` read, `16 MB` transferred at `4.9x`).
+
+* **Escalation Criteria (When to Escalate to Network/Security Team):** Escalate to Network/Security Engineering if TCP connections time out while host firewall rules are open and daemons are listening (indicating an upstream perimeter firewall, NSG, or inter-VLAN ACL drop), if configuration management/EDR repeatedly re-injects `DENY` rules, or if asymmetric routing/MTU/TLS inspection disrupts backup streams.
+
+### Incident Report - INC-003 *(Controlled Failure: Repository Capacity Threshold >80%)*
+
+* **Date / Severity:** `2026-12-10` | **Severity:** P3 (Storage Capacity Warning — >80% Utilization Threshold Breached)
+
+* **Affected System:** `REPO01` (`192.168.74.30`) — `/backups` (`/dev/sdb1`, 50 GB XFS) / Repository `REPO01-Hardened-XFS` | Full Report: [INC-003](../incidents/INC-003.md)
+
+* **Symptom:** `REPO01-Hardened-XFS` free capacity dropped to `7.7 GB` of `49.9 GB` (`15.4%` free / `84.6%` used), breaching Veeam's `20%` free-space warning threshold (`Options -> Notifications`) while Veeam-tracked `Used Space` remained `25.2 GB` (exposing ~`17 GB` of unmanaged consumption on the LUN).
+
+* **Log Analysis Performed:**
+  * *`REPO01` Local Console Storage Audit (`df -hT /backups/`):* Confirmed `/dev/sdb1` (XFS, `50G`) at `43G` used / `7.8G` avail (`85%` utilization) driven by `16G` non-backup allocation `/backups/.inc003_captest/capacity_sim.bin`; existing `chattr +i` backup chains remained untouched.
+  * *Veeam Repository Rescan (`VEEAM01` Console):* Confirmed `REPO01-Hardened-XFS` updated live to `7.7 GB` free (`15.4%`) after setting `chmod 755`/`644` so `veeamrepo` could traverse the root-owned test folder cleanly (`REPO01-MinIO-S3-Immutable` stayed isolated at `11.9 GB` free during the drill).
+
+* **Root Cause:** A `16 GB` unmanaged file (`fallocate -l 16G`) allocated on `/dev/sdb1` pushed the `50 GB` XFS repository past the `80%` capacity threshold; because production chains on `/backups` carry 7-day `chattr +i` immutability, only non-immutable/orphaned files can be reclaimed without LUN expansion.
+
+* **Resolution Applied:** Removed `/backups/.inc003_captest` via `REPO01` VMware local console (`sudo rm -rf /backups/.inc003_captest`, keeping SSH permanently disabled), verified `df -hT /backups` returned to `53%` used, and executed a clean Veeam `Configuration Database Resynchronize` (`6:56:25 PM`–`6:56:39 PM`, `Status: Success`) confirming `23.7 GB` free of `49.9 GB` (`52.5%` used). Re-enabled `Copy-Offsite-MinIO-S3`, confirmed live `20%` warning on `/mnt/minio` (`84%` / `4.6 GB` free post-sync), and paused copy mirroring to preserve S3 WORM headroom.
+
+* **Escalation Criteria (When to Escalate to L2/Storage Team):** Escalate to Storage/Infrastructure Engineering if repository utilization remains above `80%` after validating retention pruning and removing orphaned non-backup files (immutable WORM blocks cannot be deleted early, requiring online VMDK/LUN expansion via `growpart` + `xfs_growfs` or adding a SOBR extent), or escalate jointly to SOC if sudden growth reflects ransomware-driven incremental bloat.
 
 ### Organic Troubleshooting Log (Real Issues Hit During Lab Build)
 
@@ -359,3 +374,7 @@ Post-Phase-4 `REPO01` storage capacity: `/backups` (XFS, 50 GB LUN) at **42% use
 | 2026-12-07 | Phase 4 / `DC01` | `VeeamDeploySvc` hung in `StartPending` after `VeeamVolumeCT` reboot; TCP `6160` not listening; `taskkill` failed on zombie PID `2576` while `sc.exe start` returned error `1056`. | `C:\ProgramData\Veeam\Backup\Svc.VeeamInstaller.log` stalled 1 second after boot (`Checking for service 'VeeamDeploySvc' dependency updates`) because `AUTO_START` collided with `NTDS`, `DNS`, and `Winmgmt` during early boot on a 1-vCPU DC, wedging the SCM handle. | Switched `VeeamDeploySvc` to Automatic (Delayed Start) via `sc.exe config VeeamDeploySvc start= delayed-auto` and performed one controlled reboot to flush the zombie SCM handle. | Configure non-core agent installer services on constrained Domain Controllers as Delayed Auto-Start so AD DS and WMI finish booting first. |
 | 2026-12-07 | Phase 4 / `VEEAM01` | Enabling global MFA failed with an error stating security groups cannot be used with MFA. | Default local `Administrators` security group remained in **Users and Roles**; Veeam v13 requires 1:1 named user accounts for TOTP secret binding and audit non-repudiation. | Created standard local accounts (`veeam_operator`, `veeam_sec_officer`), added all 3 named users (`veeamadmin`, `veeam_operator`, `veeam_sec_officer`) before removing the `Administrators` group, enrolled Microsoft Authenticator TOTP on `veeamadmin`, and enabled 7-day Four-Eyes Authorization. | Always register individual named Backup Administrator accounts before removing default security groups to avoid locking out the backup console. |
 | 2026-12-07 | Phase 4 / `REPO01` | `sudo rm -rf /backups/Backup-Win-DC01/dc01.lab.internal/*.vbk` exited silently without printing `Operation not permitted`. | Unprivileged `sysadmin` Bash expanded the `*.vbk` glob inside the `chmod 700` `veeamrepo`-owned directory prior to `sudo` elevation, passing literal `*.vbk` to `rm -rf` where `-f` ignored the nonexistent filename. | Targeted the exact single-quoted `.vbk` file path under `sudo rm -rf`, confirming genuine Linux kernel enforcement (`Operation not permitted` in `0s`). | Never rely on unquoted shell wildcards inside `chmod 700` directories when validating immutability under `sudo`; verify explicit kernel rejection output. |
+| 2026-12-10 | Phase 5 / REPO01 | `Backup-Win-DC01` finished with warning: `A problem occurred during setting the immutable flag: repository time shift detected, immutability flag cannot be set. Please refer to KB4482`; `lsattr /backups/Backup-Win-DC01/` showed all dashes. | `REPO01` was powered off for ~3 days since Phase 4 (`2026-12-07`), exceeding `veeamimmurepo`'s 24-hour (`86400s`) anti-tamper `timeLog` delta and creating an immutable `/etc/veeam/immureposvc/retainLock` file; `lsattr` without recursion also only inspects subdirectories/metadata rather than nested `.vbk`/`.vib` files. | Verified NTP sync (`timedatectl status`), cleared `retainLock` on `REPO01` local console (`sudo chattr -i /etc/veeam/immureposvc/retainLock && sudo rm -f /etc/veeam/immureposvc/retainLock`), restarted `veeamtransport.service` to refresh `timeLog`, reran `Backup-Win-DC01` (`0` warnings/errors), and confirmed `i` flags on all 4 `.vbk`/`.vib` files via `sudo find ... -exec lsattr {} +`. | Hardened Linux Repository time-shift locks protect against ransomware clock-skew attacks—verify NTP integrity and clear `retainLock` via local console rather than disabling Time Shift Protection, and always inspect immutability recursively on `.vbk`/`.vib` files. |
+| 2026-12-10 | Phase 5 / LINUX01 | `ufw insert 1 deny from 192.168.74.0/24 ... port 6162` printed `Skipping inserting existing rule`, and blocking only `6162/tcp` or only `2500:3300/tcp` still allowed `Backup-Lin-LINUX01` to succeed. | UFW deduplicates rules by identical source/port tuple regardless of `ALLOW`/`DENY`, and Veeam Agent v13 automatically fails over between dynamic data channels (`2500:3300/tcp`) and single-port transport (`6162/tcp`) while using outbound `VEEAM01:10006` for control. | Scoped host rules distinctly (`192.168.74.20` and `192.168.74.30`) and blocked both `6162/tcp` and `2500:3300/tcp` simultaneously to trigger deterministic `system:110` timeout on `192.168.74.30:2500`, then deleted all 5 temporary rules cleanly. | Understand UFW tuple deduplication and Veeam v13's multi-channel transport failover (`10006` control, `6162` transport, `2500:3300` data mover) before diagnosing partial firewall drops. |
+| 2026-12-10 | Phase 5 / REPO01 & VEEAM01 | `REPO01-Hardened-XFS` rescan warned `Failed to synchronize REPO01-Hardened-XFS Details: Permission denied`; `Get-VBRBackupRepository` failed in PowerShell 5.1 (`requires minimum version 7.6`), and `Connect-VBRServer` failed in PowerShell 7 (`Unable to connect to mfa enabled user account`). | `chmod 700` on root-owned `/backups/.inc003_captest` blocked unprivileged `veeamrepo` traversal during rescan; Veeam v13 moved `Veeam.Backup.PowerShell` to PowerShell 7.6+ and enforces KB4535 blocking scripted PowerShell auth for MFA-enabled accounts (`veeamadmin`). | Adjusted test directory permissions to `chmod 755`/`644` (rescan returned green `Success`), validated capacity natively via Veeam Console + `REPO01` `df -hT`, and retained MFA without exemptions—confirming Phase 6 automation must authenticate via read-only `VEEAM01\veeam_viewer` against the Veeam REST API. | Never weaken MFA on `Backup Administrator` accounts to force legacy PowerShell connections; separate interactive MFA admin access from read-only REST API telemetry accounts. |
+| 2026-12-10 | Phase 5 / REPO01 & VEEAM01 | Re-enabling `Copy-Offsite-MinIO-S3` post-Phase-5 triggered live Veeam warning: `Backup repository is getting low on free space 4.6GB`. | Mirroring ~`5.6 GB` of Phase 5 incrementals pushed `/mnt/minio` (`/dev/sdc1`, 30 GB XFS) from `64%` (`11.9 GB` free) to `84%` (`4.6 GB` free / `15.4%`), crossing Veeam's newly raised `20%` (`6.0 GB`) warning threshold while Phase 4 `COMPLIANCE` Object Lock prevents early deletion. | Verified live threshold detection (`df -hT /mnt/minio` = `84%`), kept the `20%` alert policy active for Phase 6 dashboard visibility, and paused `Copy-Offsite-MinIO-S3` until Phase 4 7-day WORM retention expires (`~2026-12-14`). | Immutable S3 `COMPLIANCE` buckets amplify capacity pressure during ad-hoc test runs—monitor free headroom closely and pause copy jobs during non-production drills. |
