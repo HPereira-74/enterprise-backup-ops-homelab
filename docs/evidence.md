@@ -200,6 +200,63 @@ Curated operational proof across completed lab phases. Each capture pairs an eng
 
 </details>
 
-## Upcoming Evidence Sections (Phases 5–7)
+## Phase 5: Controlled Failure, Log Analysis & Formal Incident Reports
 
-Evidence sections for **Phase 5** (Controlled Failures `INC-001`–`INC-003`), **Phase 6** (`backup_health_report.py` + `daily_backup_report.html`), and **Phase 7** (Bonus Kasten K10 / Storage Telemetry) will be appended as each phase PR merges.
+<details open>
+<summary>Expand Phase 5 Evidence (9 Captures — INC-001 Windows VSS, INC-002 Linux Firewall & INC-003 Capacity Threshold)</summary>
+
+### 5.1 INC-001: Windows VSS Job Failure (`Backup-Win-DC01`)
+
+- **Verification Goal:** Confirm Application-Aware Processing (`Require successful processing`) aborts cleanly after 3 retries (`Code:0x80042302`) when `VSS` is disabled on `DC01`, preventing an unsafe crash-consistent `ntds.dit` snapshot.
+
+![INC-001 Veeam VSS Failure](../assets/screenshots/phase-5-incidents/p5-01-inc001-veeam-vss-failed.png)
+
+### 5.2 INC-001: Cross-Layer Forensic Correlation (`DC01` Event Viewer + Agent Log)
+
+- **Verification Goal:** Link `VSS` (`Stopped`/`Disabled`) to `System` Event ID `7040` (`12:52:42 PM`), `Application` Event IDs `8193`/`13` (`hr = 0x80070422`), and `C:\ProgramData\Veeam\Endpoint\Backup-Win-DC01\Job.Backup.log` lines `7265`–`7268` (`0x80042302`).
+
+![INC-001 DC01 Event Viewer and Log RCA](../assets/screenshots/phase-5-incidents/p5-02-inc001-dc01-eventviewer-rca.png)
+
+### 5.3 INC-001: Verified Recovery After VSS & `KB4482` Remediation
+
+- **Verification Goal:** Confirm `Backup-Win-DC01` completes with `Success` (`0` warnings/errors, `04:27`, `220 MB/s`, `524.7 MB` transferred at `6.3x`) after restoring `VSS` to `Manual`/Running and clearing the organic `KB4482` time-shift lock on `REPO01`.
+
+![INC-001 Backup-Win-DC01 Recovered](../assets/screenshots/phase-5-incidents/p5-03-inc001-veeam-vss-recovered.png)
+
+### 5.4 INC-002: Linux Transport Firewall Failure (`Backup-Lin-LINUX01`)
+
+- **Verification Goal:** Confirm `Backup-Lin-LINUX01` creates the local `veeamblksnap` snapshot cleanly but terminates with `Failed to connect to the endpoint [192.168.74.30:2500]. Connection timed out` when `ufw` drops Veeam transport and data-mover traffic.
+
+![INC-002 Veeam Linux Firewall Failure](../assets/screenshots/phase-5-incidents/p5-04-inc002-veeam-firewall-failed.png)
+
+### 5.5 INC-002: Linux Socket, Firewall, Probe & Agent Log RCA
+
+- **Verification Goal:** Prove local daemons remain healthy (`ss -tulpn` `:6160`/`:6162` listening) while top-priority `ufw` rules `[1]`–`[5]` drop packets (`Test-NetConnection` `6160=True`, `6162=False`), matching `system:110 ( Connection timed out )` in `/var/log/veeam/`.
+
+![INC-002 LINUX01 Network and Log RCA](../assets/screenshots/phase-5-incidents/p5-05-inc002-linux01-network-rca.png)
+
+### 5.6 INC-002: Verified Linux Backup Recovery (`Backup-Lin-LINUX01`)
+
+- **Verification Goal:** Confirm `Backup-Lin-LINUX01` returns to `Success` (`0` warnings/errors, `02:37`, `5 GB` processed, `79 MB` read, `16 MB` transferred at `4.9x`) after deleting the temporary `INC-002` UFW rules.
+
+![INC-002 Backup-Lin-LINUX01 Recovered](../assets/screenshots/phase-5-incidents/p5-06-inc002-veeam-recovered.png)
+
+### 5.7 INC-003: Repository Capacity Threshold Breach Above 80% (`REPO01`)
+
+- **Verification Goal:** Confirm `fallocate -l 16G` via `REPO01` local console pushes `/dev/sdb1` (`/backups`) to `85%` (`7.8G` avail), and Veeam Console rescan detects `7.7 GB` free of `49.9 GB` (`15.4%` free, breaching the `20%` warning threshold) while `Used Space` (`25.2 GB`) exposes unmanaged disk consumption.
+
+![INC-003 REPO01 df 85 Percent](../assets/screenshots/phase-5-incidents/p5-07a-inc003-repo01-df-85pct.png)
+
+![INC-003 Veeam Low Free Space](../assets/screenshots/phase-5-incidents/p5-07b-inc003-veeam-low-space.png)
+
+### 5.8 INC-003: Safe Cleanup & Repository Capacity Recovery
+
+- **Verification Goal:** Confirm `REPO01-Hardened-XFS` recovers to `23.7 GB` free of `49.9 GB` (`52.5%` used) with a clean `Configuration Database Resynchronize` (`Status: Success`, immutability settings synchronized) after removing `/backups/.inc003_captest`.
+
+![INC-003 Repository Capacity Recovered](../assets/screenshots/phase-5-incidents/p5-08-inc003-repo01-capacity-recovered.png)
+
+</details>
+
+## Upcoming Evidence Sections (Phases 6–7)
+
+Evidence sections for **Phase 6** (`backup_health_report.py` + `daily_backup_report.html`) and **Phase 7** (Bonus Kasten K10 / Storage Telemetry) will be appended as each phase PR merges.

@@ -2,24 +2,70 @@
 
 End-to-end Windows and Linux backup operations homelab built to demonstrate **Backup & Data Protection Operations** readiness. Designed under strict 16 GB host hardware constraints, this lab implements a **Zero-Trust 3-2-1-1-0** architecture using **Veeam Backup & Replication v13.1.2.57**, a **Hardened Linux XFS Repository**, **MinIO AIStor Free S3 Object Lock** with least-privilege IAM, formal incident response, and Python/HTML/CSS/JS operational reporting.
 
-**Project Status:** Phase 3 Complete → Starting Phase 4 (Backup Chains, Veeam IAM Hardening & Timed DR Drills) | **Repository Governance:** Protected `main` branch with 4-job CI quality gate (`Gitleaks`, Runbook Structural Guardrail, `markdownlint-cli2`, offline `lychee`).
+**Project Status:** Phase 5 Complete → Starting Phase 6 (Operational Automation — Python + HTML/CSS/JS Daily Health Report) | **Repository Governance:** Protected `main` branch with 4-job CI quality gate (`Gitleaks`, Runbook Structural Guardrail, `markdownlint-cli2`, offline `lychee`).
+
+## Proof of Operational Readiness
+
+| Metric | Verified Result | Evidence |
+| --- | --- | --- |
+| **Ransomware Immutability (`Fire Drill 1`)** | `0s` Blocked (`Operation not permitted` + S3 `COMPLIANCE` Lock) | [Phase 4 Evidence](docs/evidence.md#48-fire-drill-1-dual-layer-immutability-tamper-proof-0s-blocked) |
+| **Granular AD Restore (`Fire Drill 2`)** | `3 min 30 sec` RTO (`j.silva` + `GRP_Finance` from VSS `ntds.dit`) | [Phase 4 Evidence](docs/evidence.md#43-fire-drill-2-timed-granular-active-directory-restore-jsilva--3-min-30-sec) |
+| **Linux File-Level Recovery (`Fire Drill 3`)** | `3 min 20 sec` RTO (`16` items, `4/4` SHA-256 `OK`, SQLite + Nginx verified) | [Phase 4 Evidence](docs/evidence.md#45-fire-drill-3-timed-linux-file-level-recovery-srvappdata--3-min-20-sec) |
+| **Controlled Failure RCA (`Phase 5`)** | `3/3` Resolved (`VSS`, `ufw` Transport, `>80%` Repo Capacity) + L2 Escalation | [INC-001](incidents/INC-001.md) \| [INC-002](incidents/INC-002.md) \| [INC-003](incidents/INC-003.md) |
+
+| Dual-Layer Immutability Blocked (`0s`) | Granular AD User Recovery (`3m 30s`) |
+| :---: | :---: |
+| ![Fire Drill 1 XFS chattr +i tamper blocked on REPO01](assets/screenshots/phase-4-dr-drills/p4-08a-repo01-xfs-immutability-blocked.png) | ![Fire Drill 2 Veeam Explorer for Active Directory granular restore](assets/screenshots/phase-4-dr-drills/p4-03a-dc01-ad-explorer-restore.png) |
+| *`sudo rm -rf` blocked by Linux kernel `i` flags on `/backups` (+ S3 Object Lock)* | *Deleted AD user `j.silva` restored online with `0` errors from VSS `ntds.dit`* |
+
+| Linux FLR + SHA-256 & SQLite Proof (`3m 20s`) | Cross-Layer Incident RCA (`INC-002`) |
+| :---: | :---: |
+| ![Fire Drill 3 LINUX01 SHA-256 SQLite and Nginx verification](assets/screenshots/phase-4-dr-drills/p4-05b-linux01-sha256-verify.png) | ![INC-002 LINUX01 ss ufw Test-NetConnection and Veeam log RCA](assets/screenshots/phase-5-incidents/p5-05-inc002-linux01-network-rca.png) |
+| *`4/4 OK` SHA-256, SQLite `ok`, Nginx `200 OK` & `2750` setgid preserved* | *Correlating `ss -tulpn`, `ufw`, `Test-NetConnection` & `/var/log/veeam/`* |
+
+See all **40 curated verification captures** across Phases 1–5 in [Verification Evidence Gallery](docs/evidence.md).
+
+## Architecture Topology (3-2-1-1-0)
+
+```mermaid
+flowchart LR
+  subgraph PROD["Production Workloads (192.168.74.0/24)"]
+    DC01["DC01 (.10)<br/>Win2025 AD DS / DNS<br/>VSS + CBT Agent"]
+    LIN01["LINUX01 (.40)<br/>Ubuntu 26.04 Nginx + SQLite<br/>veeamblksnap Agent"]
+  end
+
+  subgraph MGMT["Isolated Management Plane (WORKGROUP)"]
+    VBR["VEEAM01 (.20)<br/>Veeam B&R v13.1.2.57<br/>3-Tier RBAC + TOTP MFA + Four-Eyes"]
+  end
+
+  subgraph REPO["Hardened Storage Plane — REPO01 (.30, SSH Permanently Disabled)"]
+    XFS["Tier 1: REPO01-Hardened-XFS<br/>/backups (50 GB XFS Reflink)<br/>7-Day chattr +i Immutability"]
+    S3["Tier 2: REPO01-MinIO-S3-Immutable<br/>/mnt/minio (30 GB MinIO AIStor)<br/>HTTPS TLS + 7-Day COMPLIANCE Lock"]
+  end
+
+  VBR -. "Control / Orchestration<br/>(TCP 6160 / 6162 / 10006)" .-> DC01
+  VBR -. "Control / Orchestration<br/>(TCP 6160 / 6162 / 10006)" .-> LIN01
+  DC01 -- "App-Aware VSS Backup<br/>(TCP 6162 / 2500-3300)" --> XFS
+  LIN01 -- "Block Snapshot Backup<br/>(TCP 6162 / 2500-3300)" --> XFS
+  XFS -- "Immediate Offsite Copy<br/>(HTTPS 9000, Least-Privilege IAM)" --> S3
+  ```
 
 ## Security & 3-2-1-1-0 Implementation
 
 - **3 Copies / 2 Media Types:** Live workloads (`DC01`, `LINUX01`) + Primary block repository (`REPO01` 50 GB XFS `reflink=1, crc=1`) + Secondary object tier (`MinIO AIStor Free` 30 GB S3).
 - **1 Isolated Logical Tier & 1 Immutable Copy:** 7-day Linux immutability (`veeamimmurepo` / `chattr +i`) on `/backups` plus S3 Object Lock on bucket `veeam-s3-copy` over TLS 1.2 (4096-bit SAN cert). *(Lab vs. Production Note: MinIO S3 is co-located on a separate virtual disk on `REPO01` to stay within the 16 GB host RAM cap; enterprise production isolates the S3 tier in a separate fault domain or cloud region.)*
-- **Zero-Trust Backup Plane:** `VEEAM01` runs in an isolated `WORKGROUP` with built-in Administrator (`SID -500`) disabled; `REPO01` has `veeamrepo` revoked from `sudo`, UFW `22/tcp` removed, both `ssh.socket` and `ssh.service` permanently disabled, and MinIO Web Console bound strictly to `127.0.0.1:9001`.
+- **Zero-Trust Backup Plane:** `VEEAM01` runs in an isolated `WORKGROUP` with built-in Administrator (`SID -500`) disabled, default local `Administrators` removed from Veeam, 3-tier named RBAC (`veeamadmin`, `veeam_operator`, `veeam_sec_officer`), global Microsoft Authenticator TOTP MFA, and 7-day **Four-Eyes Authorization**. `REPO01` has `veeamrepo` revoked from `sudo`, UFW `22/tcp` removed, both `ssh.socket` and `ssh.service` permanently disabled, and MinIO Web Console bound strictly to `127.0.0.1:9001`.
 - **Least-Privilege S3 IAM:** Dedicated `svc_minio_veeam` service account scoped strictly to `veeam-s3-copy` and `veeam-s3-copy/*` (bucket creation, deletion, and admin APIs explicitly denied).
-- **0 Unverified Errors:** Validated via timed Granular AD Restore (`j.silva` + `GRP_Finance`) and Linux File-Level Recovery (`/srv/appdata` verified against an external read-only SHA-256 baseline manifest) in Phase 4.
+- **0 Unverified Errors:** Proven via timed recovery fire drills—`0s` immutability tamper block (`Fire Drill 1`), `3 min 30 sec` Granular AD Restore (`j.silva` + `GRP_Finance`, `Fire Drill 2`), and `3 min 20 sec` Linux File-Level Recovery (`/srv/appdata` verified `4/4 OK` against an external read-only SHA-256 baseline manifest, `Fire Drill 3`).
 
 ## Lab Inventory & Resource Engineering
 
-To prevent host RAM exhaustion and HDD I/O thrashing on a 16 GB host, active workloads are budgeted at **<=10 GB concurrent RAM** (powering off the idle workload VM between Windows and Linux drills) with all thin-provisioned VMDKs isolated on `D:\VMWARE\VM\`.
+All four VMs run on a dedicated NVMe hypervisor host (**Laptop 2:** Ryzen 7 5825U, `13.84 GB` usable RAM, 1 TB NVMe under `C:\VMWARE\VM\`), while **Laptop 1** (`D:\Projects\enterprise-backup-ops-homelab`) serves as the Git/documentation workstation. Concurrent execution is strictly isolated into **Track A** (Windows/AD, `~10.06 GB`), **Track B** (Linux/FLR, `~9.06 GB`), and **Track C** (Storage/S3, `~7.56 GB`) so host RAM never saturates.
 
 | Hostname | Static IP | Operating System | Role / Security Zone | vCPU / RAM | Storage Layout (Thin) |
 | --- | --- | --- | --- | --- | --- |
-| `DC01` | `192.168.74.10` | Windows Server 2025 Datacenter Eval | Forest Root DC + AD-Integrated DNS (`lab.internal`) | 2 vCPU / 2.5 GB | 40 GB OS |
-| `VEEAM01` | `192.168.74.20` | Windows Server 2025 Standard Eval | Veeam B&R `v13.1.2.57` (`WORKGROUP`, Isolated) | 2 vCPU / 6.06 GB | 100 GB OS + 80 GB `D:` (`VeeamData`) |
+| `DC01` | `192.168.74.10` | Windows Server 2025 Datacenter Eval (24H2) | Forest Root DC + AD-Integrated DNS (`lab.internal`) | 1 vCPU / 2.5 GB | 60 GB OS |
+| `VEEAM01` | `192.168.74.20` | Windows Server 2025 Standard Eval | Veeam B&R `v13.1.2.57` (`WORKGROUP`, MFA + Four-Eyes) | 2 vCPU / 6.06 GB | 100 GB OS + 80 GB `D:` (`VeeamData`) |
 | `REPO01` | `192.168.74.30` | Ubuntu 24.04 LTS Server | Hardened XFS Repo + MinIO S3 (SSH Disabled) | 2 vCPU / 1.5 GB | 20 GB OS + 50 GB XFS + 30 GB XFS |
 | `LINUX01` | `192.168.74.40` | Ubuntu 26.04.1 LTS Server | Nginx + `/srv/appdata` SQLite + Veeam Agent `v13.1.2.11` | 1 vCPU / 1.5 GB | 20 GB ext4 + 1 GiB swap |
 
@@ -41,9 +87,9 @@ To prevent host RAM exhaustion and HDD I/O thrashing on a 16 GB host, active wor
 | **Phase 1** | `DC01` AD DS + Forward/Reverse DNS, `LabCorp` OUs, `svc_veeam_backup`, `GRP_Finance` | Complete |
 | **Phase 2** | `VEEAM01` tuning (`ServicesPipeTimeout`, Defender KB1999), `REPO01` Hardened XFS + MinIO S3 Object Lock + final SSH/sudo lock | Complete |
 | **Phase 3** | `LINUX01` Nginx + SQLite workload, external SHA-256 manifest, Veeam Agent `v13.1.2.11` + `blksnap` DKMS deployment | Complete |
-| **Phase 4** | Active/Incremental/Synthetic Full chains, S3 Backup Copy, Veeam MFA/RBAC/Four-Eyes, Timed Fire Drills 1–3 (Immutability, AD & Linux Restore) | Next |
-| **Phase 5** | Controlled failures (Windows VSS/Creds, Linux UFW/Agent, >80% Repo Capacity), log triage, formal Incident Reports (`INC-001`–`INC-003`) | Planned |
-| **Phase 6** | Read-only `veeam_viewer` Python telemetry (`backup_health_report.py`) → interactive HTML/CSS/JS `daily_backup_report.html` | Planned |
+| **Phase 4** | Active/Incremental/Synthetic Full chains, S3 Backup Copy, Veeam MFA/RBAC/Four-Eyes, Timed Fire Drills 1–3 (Immutability, AD & Linux Restore) | Complete |
+| **Phase 5** | Controlled failures (Windows `VSS` disabled, Linux `ufw` transport block, `>80%` Repo Capacity), log triage, formal Incident Reports ([INC-001](incidents/INC-001.md) \| [INC-002](incidents/INC-002.md) \| [INC-003](incidents/INC-003.md)) | Complete |
+| **Phase 6** | Operational automation: Python REST API collector (`VEEAM01\veeam_viewer`) + interactive HTML/CSS/JS Daily Health Report + GitHub Pages CI | Next |
 | **Phase 7** | Bonus: `k3s` + PostgreSQL + Kasten K10 S3 DR & Prometheus/Grafana storage telemetry | Bonus |
 
 ## Key Verification Highlights
@@ -68,7 +114,8 @@ Selected high-signal proof of implemented security and operational readiness. Se
 
 ## Documentation & Ops-as-Code Structure
 
-- [Operational Runbook, Change Control & DR Plan](docs/runbook.md) — End-to-end architecture, `CHG-001`–`CHG-006` log, RPO/RTO matrix, and execution notes.
+- [Operational Runbook, Change Control & DR Plan](docs/runbook.md) — End-to-end architecture, `CHG-001`–`CHG-009` log, measured RPO/RTO matrix, backup telemetry, and troubleshooting log.
 - [Infrastructure Config & Snapshot Reference](docs/config-reference.md) — Exact paths, UUID mounts, systemd units, UFW rules, SHA-256 baseline hashes, and VMware cold snapshot catalog.
-- [Verification Evidence Gallery](docs/evidence.md) — Curated screenshots across Phases 1–3 with per-capture technical verification notes.
+- [Verification Evidence Gallery](docs/evidence.md) — 40 curated screenshots across Phases 1–5 with per-capture technical verification notes.
+- [Formal Incident Reports](incidents/INC-001.md) — Root-cause analysis, log correlation, and L2 escalation criteria ([INC-001](incidents/INC-001.md) | [INC-002](incidents/INC-002.md) | [INC-003](incidents/INC-003.md)).
 - **CI Quality Gate (`.github/workflows/ci-quality-gate.yml`):** Every Pull Request into `main` must pass `Gitleaks` secret scanning, Runbook Structural Guardrails, `markdownlint-cli2`, and offline `lychee` link/image validation.
