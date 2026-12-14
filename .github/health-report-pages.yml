@@ -1,0 +1,78 @@
+name: Backup Health Report CI & GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "automation/**"
+      - ".github/workflows/health-report-pages.yml"
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "automation/**"
+      - ".github/workflows/health-report-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build-and-validate:
+    name: Ruff Lint, Offline Smoke Test & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Lint Python collector with Ruff
+        uses: astral-sh/ruff-action@v4
+        with:
+          src: "automation/backup_health_report.py"
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Smoke-test deterministic offline HTML generation
+        run: |
+          python automation/backup_health_report.py \
+            --input automation/sample_telemetry.json \
+            --output-html _site/index.html
+
+          test -s _site/index.html
+          grep -q "REPO01-MinIO-S3-Immutable" _site/index.html
+          grep -q "Backup-Win-DC01" _site/index.html
+          grep -q "Backup-Lin-LINUX01" _site/index.html
+          ! grep -qi "Bearer " _site/index.html
+          echo "Smoke test passed: _site/index.html ($(wc -c < _site/index.html) bytes)"
+
+      - name: Configure GitHub Pages
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/configure-pages@v6
+
+      - name: Upload GitHub Pages artifact
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: "_site"
+
+  deploy-pages:
+    name: Deploy Interactive Dashboard to GitHub Pages
+    needs: build-and-validate
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

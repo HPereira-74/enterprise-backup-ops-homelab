@@ -1,0 +1,374 @@
+{
+  "schema_version": "1.0",
+  "collected_at_utc": "2026-12-14T11:52:11.519664+00:00",
+  "environment": {
+    "platform": "Veeam Backup & Replication 13.1.2.57",
+    "server": "VEEAM01 (Workgroup Zero-Trust Control Plane)",
+    "api_version": "1.3-rev1",
+    "collector_identity": "VEEAM01\\veeam_viewer (Veeam Backup Viewer \u2014 Read-Only)",
+    "repo01_ssh_status": "Permanently Disabled (Zero-SSH REST Telemetry)",
+    "warn_threshold_pct": 80.0,
+    "critical_threshold_pct": 90.0
+  },
+  "jobs": [
+    {
+      "name": "Backup-Lin-LINUX01",
+      "type": "LinuxAgentBackup",
+      "workload": "Server",
+      "status": "Stopped",
+      "last_result": "Success",
+      "description": "Production Linux App Server (Nginx + /srv/appdata SQLite) to Hardened XFS",
+      "repository_name": "REPO01-Hardened-XFS",
+      "objects_count": 1,
+      "last_run": "2026-12-10T17:16:28.223257+00:00",
+      "next_run_policy": "12/14/2026 10:30 PM",
+      "duration": "00:02:37",
+      "processing_rate": "2.5 MB/s",
+      "processed_bytes": 5372956672,
+      "read_bytes": 82837504,
+      "transferred_bytes": 16799198,
+      "bottleneck": "Source"
+    },
+    {
+      "name": "Backup-Win-DC01",
+      "type": "WindowsAgentBackup",
+      "workload": "Server",
+      "status": "Stopped",
+      "last_result": "Success",
+      "description": "Tier 0 AD DS Domain Conttroller (lab.internal) - App Aware VSS to Hardened XFS",
+      "repository_name": "REPO01-Hardened-XFS",
+      "objects_count": 1,
+      "last_run": "2026-12-10T13:52:32.103927+00:00",
+      "next_run_policy": "12/14/2026 10:00 PM",
+      "duration": "00:04:27",
+      "processing_rate": "219.9 MB/s",
+      "processed_bytes": 64287145984,
+      "read_bytes": 3459452928,
+      "transferred_bytes": 550140210,
+      "bottleneck": "Proxy"
+    },
+    {
+      "name": "Copy-Offsite-MinIO-S3",
+      "type": "BackupCopy",
+      "workload": "Vm",
+      "status": "Disabled",
+      "last_result": "Warning",
+      "description": "3-2-1-1-0 Offsite Immutable S3 Copy (DC01 + LINUX01) to MinIO Object Lock",
+      "repository_name": "REPO01-MinIO-S3-Immutable",
+      "objects_count": 2,
+      "last_run": "2026-12-10T19:16:32.021042+00:00",
+      "next_run_policy": "<Disabled>",
+      "duration": "00:01:26",
+      "processing_rate": "N/A",
+      "processed_bytes": 0,
+      "read_bytes": 0,
+      "transferred_bytes": 0,
+      "bottleneck": "NotDefined"
+    }
+  ],
+  "repositories": [
+    {
+      "name": "Default Backup Repository",
+      "type": "WinLocal",
+      "host_name": "VEEAM01",
+      "path": "D:\\Backup",
+      "capacity_gb": 80.0,
+      "free_gb": 61.3,
+      "volume_used_gb": 18.7,
+      "veeam_used_gb": 0.0,
+      "utilization_pct": 23.4,
+      "free_pct": 76.6,
+      "capacity_severity": "Healthy",
+      "is_online": true,
+      "is_out_of_date": false,
+      "fast_clone": false,
+      "immutability_enabled": false,
+      "immutability_days": 0,
+      "immutability_mode": "None"
+    },
+    {
+      "name": "REPO01-Hardened-XFS",
+      "type": "LinuxHardened",
+      "host_name": "repo01.lab.internal",
+      "path": "/backups",
+      "capacity_gb": 49.9,
+      "free_gb": 23.7,
+      "volume_used_gb": 26.2,
+      "veeam_used_gb": 25.2,
+      "utilization_pct": 52.5,
+      "free_pct": 47.5,
+      "capacity_severity": "Healthy",
+      "is_online": true,
+      "is_out_of_date": false,
+      "fast_clone": true,
+      "immutability_enabled": true,
+      "immutability_days": 7,
+      "immutability_mode": "Linux XFS Immutable (+i)"
+    },
+    {
+      "name": "REPO01-MinIO-S3-Immutable",
+      "type": "SmartObjectS3",
+      "host_name": "Gateway",
+      "path": "amazonS3://repo01.lab.internal:9000/veeam-s3-copy/Veeam",
+      "capacity_gb": 29.9,
+      "free_gb": 4.6,
+      "volume_used_gb": 25.3,
+      "veeam_used_gb": 25.3,
+      "utilization_pct": 84.6,
+      "free_pct": 15.4,
+      "capacity_severity": "Warning",
+      "is_online": true,
+      "is_out_of_date": false,
+      "fast_clone": false,
+      "immutability_enabled": true,
+      "immutability_days": 7,
+      "immutability_mode": "S3 Object Lock (COMPLIANCE)"
+    }
+  ],
+  "restore_points": [
+    {
+      "workload": "linux01.lab.internal",
+      "platform": "LinuxPhysical",
+      "guest_os": "Linux",
+      "point_type": "Increment",
+      "malware_status": "Clean",
+      "creation_time": "2026-12-10T17:16:51+00:00",
+      "original_bytes": 5372956672
+    },
+    {
+      "workload": "linux01.lab.internal",
+      "platform": "LinuxPhysical",
+      "guest_os": "Linux",
+      "point_type": "Increment",
+      "malware_status": "Clean",
+      "creation_time": "2026-12-10T17:16:51+00:00",
+      "original_bytes": 5372956672
+    },
+    {
+      "workload": "linux01.lab.internal",
+      "platform": "LinuxPhysical",
+      "guest_os": "Linux",
+      "point_type": "Increment",
+      "malware_status": "Clean",
+      "creation_time": "2026-12-10T16:43:49+00:00",
+      "original_bytes": 5370646528
+    },
+    {
+      "workload": "linux01.lab.internal",
+      "platform": "LinuxPhysical",
+      "guest_os": "Linux",
+      "point_type": "Increment",
+      "malware_status": "Clean",
+      "creation_time": "2026-12-10T16:43:49+00:00",
+      "original_bytes": 5370646528
+    },
+    {
+      "workload": "linux01.lab.internal",
+      "platform": "LinuxPhysical",
+      "guest_os": "Linux",
+      "point_type": "Increment",
+      "malware_status": "Clean",
+      "creation_time": "2026-12-10T15:34:26+00:00",
+      "original_bytes": 5369102336
+    },
+    {
+      "workload": "linux01.lab.internal",
+      "platform": "LinuxPhysical",
+      "guest_os": "Linux",
+      "point_type": "Increment",
+      "malware_status": "Clean",
+      "creation_time": "2026-12-10T15:34:26+00:00",
+      "original_bytes": 5369102336
+    },
+    {
+      "workload": "linux01.lab.internal",
+      "platform": "LinuxPhysical",
+      "guest_os": "Linux",
+      "point_type": "Increment",
+      "malware_status": "Clean",
+      "creation_time": "2026-12-10T14:27:16+00:00",
+      "original_bytes": 5367697408
+    },
+    {
+      "workload": "linux01.lab.internal",
+      "platform": "LinuxPhysical",
+      "guest_os": "Linux",
+      "point_type": "Increment",
+      "malware_status": "Clean",
+      "creation_time": "2026-12-10T14:27:16+00:00",
+      "original_bytes": 5367697408
+    },
+    {
+      "workload": "dc01.lab.internal",
+      "platform": "WindowsPhysical",
+      "guest_os": "Windows",
+      "point_type": "Increment",
+      "malware_status": "Clean",
+      "creation_time": "2026-12-10T13:52:48+00:00",
+      "original_bytes": 28735295488
+    },
+    {
+      "workload": "dc01.lab.internal",
+      "platform": "WindowsPhysical",
+      "guest_os": "Windows",
+      "point_type": "Increment",
+      "malware_status": "Clean",
+      "creation_time": "2026-12-10T13:52:48+00:00",
+      "original_bytes": 28735295488
+    },
+    {
+      "workload": "dc01.lab.internal",
+      "platform": "WindowsPhysical",
+      "guest_os": "Windows",
+      "point_type": "Increment",
+      "malware_status": "Clean",
+      "creation_time": "2026-12-10T13:40:07+00:00",
+      "original_bytes": 28954087424
+    },
+    {
+      "workload": "dc01.lab.internal",
+      "platform": "WindowsPhysical",
+      "guest_os": "Windows",
+      "point_type": "Increment",
+      "malware_status": "Clean",
+      "creation_time": "2026-12-10T13:40:07+00:00",
+      "original_bytes": 28954087424
+    },
+    {
+      "workload": "linux01.lab.internal",
+      "platform": "LinuxPhysical",
+      "guest_os": "Linux",
+      "point_type": "Increment",
+      "malware_status": "Clean",
+      "creation_time": "2026-12-07T13:52:48+00:00",
+      "original_bytes": 5365743616
+    },
+    {
+      "workload": "linux01.lab.internal",
+      "platform": "LinuxPhysical",
+      "guest_os": "Linux",
+      "point_type": "Full",
+      "malware_status": "Clean",
+      "creation_time": "2026-12-07T13:52:48+00:00",
+      "original_bytes": 5365743616
+    },
+    {
+      "workload": "linux01.lab.internal",
+      "platform": "LinuxPhysical",
+      "guest_os": "Linux",
+      "point_type": "Full",
+      "malware_status": "Clean",
+      "creation_time": "2026-12-07T13:44:29+00:00",
+      "original_bytes": 5364416512
+    },
+    {
+      "workload": "dc01.lab.internal",
+      "platform": "WindowsPhysical",
+      "guest_os": "Windows",
+      "point_type": "Full",
+      "malware_status": "Clean",
+      "creation_time": "2026-12-07T12:55:58+00:00",
+      "original_bytes": 27248984064
+    },
+    {
+      "workload": "dc01.lab.internal",
+      "platform": "WindowsPhysical",
+      "guest_os": "Windows",
+      "point_type": "Increment",
+      "malware_status": "Clean",
+      "creation_time": "2026-12-07T12:55:58+00:00",
+      "original_bytes": 27248984064
+    },
+    {
+      "workload": "dc01.lab.internal",
+      "platform": "WindowsPhysical",
+      "guest_os": "Windows",
+      "point_type": "Full",
+      "malware_status": "Clean",
+      "creation_time": "2026-12-07T12:36:38+00:00",
+      "original_bytes": 27221196800
+    }
+  ],
+  "recent_sessions": [
+    {
+      "name": "Configuration Database Resynchronize",
+      "session_type": "ConfigurationResynchronize",
+      "state": "Stopped",
+      "result": "Success",
+      "creation_time": "2026-12-14T11:46:10.736501+00:00",
+      "end_time": "2026-12-14T11:46:40.940517+00:00"
+    },
+    {
+      "name": "Configuration Database Resynchronize",
+      "session_type": "ConfigurationResynchronize",
+      "state": "Stopped",
+      "result": "Success",
+      "creation_time": "2026-12-14T11:31:06.409618+00:00",
+      "end_time": "2026-12-14T11:31:22.940082+00:00"
+    },
+    {
+      "name": "Configuration Database Resynchronize",
+      "session_type": "ConfigurationResynchronize",
+      "state": "Stopped",
+      "result": "Success",
+      "creation_time": "2026-12-14T11:15:43.798566+00:00",
+      "end_time": "2026-12-14T11:15:55.034211+00:00"
+    },
+    {
+      "name": "Malware Detection",
+      "session_type": "MalwareDetection",
+      "state": "Working",
+      "result": "None",
+      "creation_time": "2026-12-14T11:02:22.675934+00:00",
+      "end_time": null
+    },
+    {
+      "name": "Checkpoint Removal",
+      "session_type": "CheckpointRemoval",
+      "state": "Working",
+      "result": "None",
+      "creation_time": "2026-12-14T11:01:09.228116+00:00",
+      "end_time": null
+    },
+    {
+      "name": "Configuration Database Resynchronize",
+      "session_type": "ConfigurationResynchronize",
+      "state": "Stopped",
+      "result": "Success",
+      "creation_time": "2026-12-14T11:00:38.882889+00:00",
+      "end_time": "2026-12-14T11:02:32.337361+00:00"
+    },
+    {
+      "name": "Host Discovery",
+      "session_type": "VolumesDiscover",
+      "state": "Stopped",
+      "result": "Warning",
+      "creation_time": "2026-12-14T11:00:38.692362+00:00",
+      "end_time": "2026-12-14T11:02:22.294926+00:00"
+    },
+    {
+      "name": "Copy-Offsite-MinIO-S3\\Backup-Lin-LINUX01 - linux01.lab.internal (Incremental)",
+      "session_type": "BackupCopyJob",
+      "state": "Stopped",
+      "result": "Warning",
+      "creation_time": "2026-12-10T19:16:33.163201+00:00",
+      "end_time": "2026-12-10T19:17:46.584985+00:00"
+    },
+    {
+      "name": "Copy-Offsite-MinIO-S3\\Backup-Lin-LINUX01 - linux01.lab.internal (Incremental)",
+      "session_type": "BackupCopyJob",
+      "state": "Stopped",
+      "result": "Warning",
+      "creation_time": "2026-12-10T19:14:37.115242+00:00",
+      "end_time": "2026-12-10T19:15:53.252931+00:00"
+    },
+    {
+      "name": "Configuration Database Resynchronize",
+      "session_type": "ConfigurationResynchronize",
+      "state": "Stopped",
+      "result": "Success",
+      "creation_time": "2026-12-10T19:14:17.517654+00:00",
+      "end_time": "2026-12-10T19:14:27.563669+00:00"
+    }
+  ]
+}
