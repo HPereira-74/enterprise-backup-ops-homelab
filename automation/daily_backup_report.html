@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Daily Backup Operations Health Report — VEEAM01</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #172033;
+      --border: #243047;
+      --text: #e5edf7;
+      --muted: #94a3b8;
+      --ok: #10b981;
+      --ok-bg: rgba(16, 185, 129, 0.14);
+      --warn: #f59e0b;
+      --warn-bg: rgba(245, 158, 11, 0.16);
+      --crit: #ef4444;
+      --crit-bg: rgba(239, 68, 68, 0.16);
+      --info: #38bdf8;
+      --info-bg: rgba(56, 189, 248, 0.14);
+      --accent: #60a5fa;
+      --radius: 12px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: linear-gradient(180deg, #080d1a 0%, var(--bg) 100%);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 28px 20px 52px;
+    }
+    header.hero {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      padding: 22px 24px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 22px;
+    }
+    .hero h1 {
+      margin: 0 0 6px;
+      font-size: 1.45rem;
+      letter-spacing: -0.02em;
+    }
+    .hero-sub {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    .meta-stack {
+      text-align: right;
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-family: var(--font-mono);
+    }
+    .meta-stack div { margin-bottom: 2px; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+    }
+    .kpi-ok { border-top-color: var(--ok); }
+    .kpi-warn { border-top-color: var(--warn); }
+    .kpi-crit { border-top-color: var(--crit); }
+    .kpi-info { border-top-color: var(--info); }
+    .kpi-label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .kpi-value {
+      font-size: 1.7rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 4px;
+    }
+    .kpi-foot {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    section.panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      margin-bottom: 22px;
+    }
+    .panel-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .panel-head h2 {
+      margin: 0;
+      font-size: 1.08rem;
+      letter-spacing: -0.01em;
+    }
+    .repo-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 14px;
+    }
+    .repo-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 15px 16px;
+    }
+    .repo-warn { border-color: rgba(245, 158, 11, 0.55); }
+    .repo-crit { border-color: rgba(239, 68, 68, 0.65); }
+    .repo-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .repo-header h3 { margin: 0 0 3px; font-size: 0.98rem; }
+    .repo-header p { margin: 0; font-size: 0.78rem; }
+    .progress-track {
+      height: 10px;
+      width: 100%;
+      background: #0a101d;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 10px;
+      border: 1px solid #1e293b;
+    }
+    .progress-fill { height: 100%; border-radius: 999px; }
+    .fill-ok { background: var(--ok); }
+    .fill-warn { background: var(--warn); }
+    .fill-crit { background: var(--crit); }
+    .repo-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .repo-metrics strong { color: var(--text); }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill, .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge-ok, .pill-ok { background: var(--ok-bg); color: #34d399; border: 1px solid rgba(16,185,129,0.35); }
+    .badge-warn, .pill-warn { background: var(--warn-bg); color: #fbbf24; border: 1px solid rgba(245,158,11,0.4); }
+    .badge-crit, .pill-crit { background: var(--crit-bg); color: #f87171; border: 1px solid rgba(239,68,68,0.4); }
+    .badge-info, .pill-info { background: var(--info-bg); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35); }
+    .pill-muted { background: rgba(148,163,184,0.12); color: var(--muted); border: 1px solid rgba(148,163,184,0.25); }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .search-input {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      min-width: 240px;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--accent); }
+    .filter-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .filter-btn {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .filter-btn.active {
+      background: rgba(96, 165, 250, 0.18);
+      border-color: var(--accent);
+      color: var(--text);
+    }
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+    th, td {
+      padding: 11px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      color: var(--muted);
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      user-select: none;
+    }
+    th.sortable { cursor: pointer; }
+    th.sortable:hover { color: var(--text); }
+    tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
+    .mono { font-family: var(--font-mono); font-size: 0.82rem; }
+    .muted { color: var(--muted); }
+    .strong { font-weight: 600; }
+    .subtext { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
+    .triage-list { display: grid; gap: 10px; }
+    .triage-item {
+      padding: 12px 15px;
+      border-radius: 9px;
+      border-left: 4px solid var(--info);
+      background: var(--surface-alt);
+    }
+    .triage-warn { border-left-color: var(--warn); }
+    .triage-crit { border-left-color: var(--crit); }
+    .triage-ok { border-left-color: var(--ok); }
+    .triage-title { font-weight: 600; margin-bottom: 4px; font-size: 0.9rem; }
+    .triage-item p { margin: 0; font-size: 0.84rem; color: var(--muted); }
+    footer {
+      text-align: center;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 26px;
+    }
+    @media (max-width: 720px) {
+      .meta-stack { text-align: left; }
+      .search-input { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="hero">
+      <div>
+        <h1>Enterprise Backup Operations — Daily Health Report</h1>
+        <p class="hero-sub">
+          Veeam Backup &amp; Replication 13.1.2.57 ·
+          VEEAM01 (Workgroup Zero-Trust Control Plane) ·
+          Zero-Trust Read-Only REST Telemetry (1.3-rev1)
+        </p>
+      </div>
+      <div class="meta-stack">
+        <div>Generated: 2026-12-14 11:52:11 UTC</div>
+        <div>Local Shift: 2026-12-14 11:52:11 WET</div>
+        <div>Identity: VEEAM01\veeam_viewer (Veeam Backup Viewer — Read-Only)</div>
+        <div>REPO01 SSH: Permanently Disabled (Zero-SSH REST Telemetry)</div>
+      </div>
+    </header>
+
+    <div class="kpi-grid">
+      <div class="kpi-card kpi-warn">
+        <div class="kpi-label">Job Success Rate</div>
+        <div class="kpi-value">66.7%</div>
+        <div class="kpi-foot">2 of 3 jobs healthy</div>
+      </div>
+      <div class="kpi-card kpi-warn">
+        <div class="kpi-label">Active Alerts (Warn / Fail)</div>
+        <div class="kpi-value">1 / 0</div>
+        <div class="kpi-foot">1 job(s) in controlled pause</div>
+      </div>
+      <div class="kpi-card kpi-warn">
+        <div class="kpi-label">Peak Repo Utilization</div>
+        <div class="kpi-value">84.6%</div>
+        <div class="kpi-foot">REPO01-MinIO-S3-Immutable (4.6 / 29.9 GB free)</div>
+      </div>
+      <div class="kpi-card kpi-ok">
+        <div class="kpi-label">Immutability Coverage</div>
+        <div class="kpi-value">2/2 Tiers</div>
+        <div class="kpi-foot">7-day XFS (+i) &amp; S3 COMPLIANCE Lock</div>
+      </div>
+      <div class="kpi-card kpi-info">
+        <div class="kpi-label">Restore Point Window</div>
+        <div class="kpi-value">18 Points</div>
+        <div class="kpi-foot">Newest: 3.8d ago · Oldest: 7.0d ago</div>
+      </div>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Storage Repository Capacity &amp; Immutability Posture</h2>
+        <span class="pill pill-muted">Thresholds: Amber &ge; 80% · Red &ge; 90%</span>
+      </div>
+      <div class="repo-grid">
+        
+            <article class="repo-card repo-ok">
+              <div class="repo-header">
+                <div>
+                  <h3>Default Backup Repository</h3>
+                  <p class="mono muted">WinLocal · D:\Backup</p>
+                </div>
+                <span class="badge badge-ok">Healthy · 23.4%</span>
+              </div>
+              <div class="progress-track" role="progressbar" aria-valuenow="23.4" aria-valuemin="0" aria-valuemax="100">
+                <div class="progress-fill fill-ok" style="width: 23.4%"></div>
+              </div>
+              <div class="repo-metrics">
+                <span><strong>Volume Used:</strong> 18.7 / 80.0 GB</span>
+                <span><strong>Free:</strong> 61.3 GB (76.6%)</span>
+                <span><strong>Veeam Data:</strong> 0.0 GB</span>
+              </div>
+              <div class="pill-row">
+                <span class="pill pill-ok">Online</span>
+                <span class="pill pill-muted">Non-Immutable (Staging/Default)</span>
+                
+              </div>
+            </article>
+            
+            <article class="repo-card repo-ok">
+              <div class="repo-header">
+                <div>
+                  <h3>REPO01-Hardened-XFS</h3>
+                  <p class="mono muted">LinuxHardened · /backups</p>
+                </div>
+                <span class="badge badge-ok">Healthy · 52.5%</span>
+              </div>
+              <div class="progress-track" role="progressbar" aria-valuenow="52.5" aria-valuemin="0" aria-valuemax="100">
+                <div class="progress-fill fill-ok" style="width: 52.5%"></div>
+              </div>
+              <div class="repo-metrics">
+                <span><strong>Volume Used:</strong> 26.2 / 49.9 GB</span>
+                <span><strong>Free:</strong> 23.7 GB (47.5%)</span>
+                <span><strong>Veeam Data:</strong> 25.2 GB</span>
+              </div>
+              <div class="pill-row">
+                <span class="pill pill-ok">Online</span>
+                <span class="pill pill-ok">Immutable: 7d (Linux XFS Immutable (+i))</span>
+                <span class="pill pill-info">XFS Fast Clone</span>
+              </div>
+            </article>
+            
+            <article class="repo-card repo-warn">
+              <div class="repo-header">
+                <div>
+                  <h3>REPO01-MinIO-S3-Immutable</h3>
+                  <p class="mono muted">SmartObjectS3 · amazonS3://repo01.lab.internal:9000/veeam-s3-copy/Veeam</p>
+                </div>
+                <span class="badge badge-warn">Warning · 84.6%</span>
+              </div>
+              <div class="progress-track" role="progressbar" aria-valuenow="84.6" aria-valuemin="0" aria-valuemax="100">
+                <div class="progress-fill fill-warn" style="width: 84.6%"></div>
+              </div>
+              <div class="repo-metrics">
+                <span><strong>Volume Used:</strong> 25.3 / 29.9 GB</span>
+                <span><strong>Free:</strong> 4.6 GB (15.4%)</span>
+                <span><strong>Veeam Data:</strong> 25.3 GB</span>
+              </div>
+              <div class="pill-row">
+                <span class="pill pill-ok">Online</span>
+                <span class="pill pill-ok">Immutable: 7d (S3 Object Lock (COMPLIANCE))</span>
+                
+              </div>
+            </article>
+            
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Backup &amp; Offsite Copy Jobs</h2>
+        <div class="controls">
+          <input id="jobSearch" class="search-input" type="search" placeholder="Search job, type, repository..." aria-label="Search backup jobs">
+          <div class="filter-group" role="group" aria-label="Filter jobs by status">
+            <button type="button" class="filter-btn active" data-filter="All">All (3)</button>
+            <button type="button" class="filter-btn" data-filter="Success">Success (2)</button>
+            <button type="button" class="filter-btn" data-filter="Warning">Warning (1)</button>
+            <button type="button" class="filter-btn" data-filter="Failed">Failed (0)</button>
+          </div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="jobsTable">
+          <thead>
+            <tr>
+              <th class="sortable" data-key="name">Job Name <span class="sort-ind"></span></th>
+              <th class="sortable" data-key="type">Type <span class="sort-ind"></span></th>
+              <th class="sortable" data-key="last_result">Result / State <span class="sort-ind"></span></th>
+              <th class="sortable" data-key="repository_name">Repository <span class="sort-ind"></span></th>
+              <th class="sortable" data-key="duration">Duration <span class="sort-ind"></span></th>
+              <th class="sortable" data-key="transferred_bytes">Transferred <span class="sort-ind"></span></th>
+              <th class="sortable" data-key="last_run_iso">Last Run (UTC) <span class="sort-ind"></span></th>
+            </tr>
+          </thead>
+          <tbody id="jobsTbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Protected Workloads &amp; Restore Point Hygiene</h2>
+        <span class="pill pill-ok">Malware Detection: 18/18 Clean</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Workload</th>
+              <th>Platform</th>
+              <th>Restore Points</th>
+              <th>Source Size</th>
+              <th>Newest Point</th>
+              <th>Oldest Point</th>
+              <th>Malware Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            
+            <tr>
+              <td class="mono strong">dc01.lab.internal</td>
+              <td>WindowsPhysical</td>
+              <td>7 (Full + Increment)</td>
+              <td>26.8 GB</td>
+              <td class="mono">2026-12-10 13:52 UTC</td>
+              <td class="mono">2026-12-07 12:36 UTC</td>
+              <td><span class="badge badge-ok">Clean</span></td>
+            </tr>
+            
+            <tr>
+              <td class="mono strong">linux01.lab.internal</td>
+              <td>LinuxPhysical</td>
+              <td>11 (Full + Increment)</td>
+              <td>5.0 GB</td>
+              <td class="mono">2026-12-10 17:16 UTC</td>
+              <td class="mono">2026-12-07 13:44 UTC</td>
+              <td><span class="badge badge-ok">Clean</span></td>
+            </tr>
+            
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Morning Shift Handover &amp; Escalation Triage</h2>
+        <span class="pill pill-info">Playbooks: INC-001 (VSS) · INC-002 (UFW) · INC-003 (Capacity)</span>
+      </div>
+      <div class="triage-list">
+        
+            <div class="triage-item triage-warn">
+              <div class="triage-title">Capacity Watch — REPO01-MinIO-S3-Immutable at 84.6% (4.6 GB free)</div>
+              <p>Breaches the 80% operational threshold (20% free disk alert). Keep Copy-Offsite-MinIO-S3 paused until the 7-day S3 Object Lock (COMPLIANCE) window rolls off so WORM headroom is preserved. Escalation playbook: INC-003.</p>
+            </div>
+            
+            <div class="triage-item triage-info">
+              <div class="triage-title">Controlled Pause Active — Copy-Offsite-MinIO-S3</div>
+              <p>Status is Disabled (last result: Warning). Intentionally paused post-Phase 5 sync to protect /mnt/minio WORM free space; resume once S3 retention expires.</p>
+            </div>
+            
+            <div class="triage-item triage-ok">
+              <div class="triage-title">Primary 3-2-1-1-0 Protection Posture Intact</div>
+              <p>2/3 jobs succeeded with 0 hard failures, 2/2 production tiers locked with 7-day immutability (XFS +i &amp; S3 COMPLIANCE), and 18/18 restore points verified Clean.</p>
+            </div>
+            
+      </div>
+    </section>
+
+    <footer>
+      Enterprise Backup &amp; Data Protection Homelab · Generated deterministically by
+      <code>automation/backup_health_report.py</code> · Zero external CDN dependencies · Zero embedded secrets
+    </footer>
+  </div>
+
+  <script>
+    const JOBS = [{"name": "Backup-Lin-LINUX01", "type": "LinuxAgentBackup", "status": "Stopped", "last_result": "Success", "repository_name": "REPO01-Hardened-XFS", "description": "Production Linux App Server (Nginx + /srv/appdata SQLite) to Hardened XFS", "duration": "00:02:37", "processing_rate": "2.5 MB/s", "processed_human": "5.0 GB", "transferred_human": "16.0 MB", "transferred_bytes": 16799198, "last_run_display": "2026-12-10 17:16 UTC", "last_run_iso": "2026-12-10T17:16:28.223257+00:00", "next_run_policy": "12/14/2026 10:30 PM"}, {"name": "Backup-Win-DC01", "type": "WindowsAgentBackup", "status": "Stopped", "last_result": "Success", "repository_name": "REPO01-Hardened-XFS", "description": "Tier 0 AD DS Domain Conttroller (lab.internal) - App Aware VSS to Hardened XFS", "duration": "00:04:27", "processing_rate": "219.9 MB/s", "processed_human": "59.9 GB", "transferred_human": "524.7 MB", "transferred_bytes": 550140210, "last_run_display": "2026-12-10 13:52 UTC", "last_run_iso": "2026-12-10T13:52:32.103927+00:00", "next_run_policy": "12/14/2026 10:00 PM"}, {"name": "Copy-Offsite-MinIO-S3", "type": "BackupCopy", "status": "Disabled", "last_result": "Warning", "repository_name": "REPO01-MinIO-S3-Immutable", "description": "3-2-1-1-0 Offsite Immutable S3 Copy (DC01 + LINUX01) to MinIO Object Lock", "duration": "00:01:26", "processing_rate": "N/A", "processed_human": "0 B", "transferred_human": "0 B", "transferred_bytes": 0, "last_run_display": "2026-12-10 19:16 UTC", "last_run_iso": "2026-12-10T19:16:32.021042+00:00", "next_run_policy": "<Disabled>"}];
+    let activeFilter = "All";
+    let searchTerm = "";
+    let sortKey = "name";
+    let sortAsc = true;
+
+    const tbody = document.getElementById("jobsTbody");
+    const searchInput = document.getElementById("jobSearch");
+    const filterButtons = document.querySelectorAll(".filter-btn");
+    const headers = document.querySelectorAll("th.sortable");
+
+    function badgeClass(result) {
+      const r = (result || "").toLowerCase();
+      if (r === "success") return "badge-ok";
+      if (r === "warning") return "badge-warn";
+      if (r === "failed") return "badge-crit";
+      return "badge-info";
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text == null ? "" : String(text);
+      return div.innerHTML;
+    }
+
+    function renderJobs() {
+      const filtered = JOBS.filter((job) => {
+        const matchesFilter =
+          activeFilter === "All" ||
+          job.last_result.toLowerCase() === activeFilter.toLowerCase();
+        const haystack = [
+          job.name,
+          job.type,
+          job.repository_name,
+          job.description,
+          job.status,
+          job.last_result,
+        ]
+          .join(" ")
+          .toLowerCase();
+        const matchesSearch = !searchTerm || haystack.includes(searchTerm);
+        return matchesFilter && matchesSearch;
+      });
+
+      filtered.sort((a, b) => {
+        const va = a[sortKey];
+        const vb = b[sortKey];
+        if (typeof va === "number" && typeof vb === "number") {
+          return sortAsc ? va - vb : vb - va;
+        }
+        return sortAsc
+          ? String(va).localeCompare(String(vb))
+          : String(vb).localeCompare(String(va));
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML =
+          '<tr><td colspan="7" class="muted">No backup jobs match the current filter.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered
+        .map(
+          (job) => `
+          <tr>
+            <td>
+              <div class="strong">${escapeHtml(job.name)}</div>
+              <div class="subtext">${escapeHtml(job.description)}</div>
+            </td>
+            <td class="mono">${escapeHtml(job.type)}</td>
+            <td>
+              <span class="badge ${badgeClass(job.last_result)}">${escapeHtml(job.last_result)}</span>
+              <div class="subtext">State: ${escapeHtml(job.status)}</div>
+            </td>
+            <td class="mono">${escapeHtml(job.repository_name)}</td>
+            <td class="mono">
+              ${escapeHtml(job.duration)}
+              <div class="subtext">${escapeHtml(job.processing_rate)}</div>
+            </td>
+            <td class="mono">
+              ${escapeHtml(job.transferred_human)}
+              <div class="subtext">of ${escapeHtml(job.processed_human)}</div>
+            </td>
+            <td class="mono">
+              ${escapeHtml(job.last_run_display)}
+              <div class="subtext">Next: ${escapeHtml(job.next_run_policy)}</div>
+            </td>
+          </tr>
+        `
+        )
+        .join("");
+
+      headers.forEach((th) => {
+        const ind = th.querySelector(".sort-ind");
+        if (th.dataset.key === sortKey) {
+          ind.textContent = sortAsc ? " ▲" : " ▼";
+        } else {
+          ind.textContent = "";
+        }
+      });
+    }
+
+    searchInput.addEventListener("input", (event) => {
+      searchTerm = event.target.value.trim().toLowerCase();
+      renderJobs();
+    });
+
+    filterButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        filterButtons.forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeFilter = btn.dataset.filter;
+        renderJobs();
+      });
+    });
+
+    headers.forEach((th) => {
+      th.addEventListener("click", () => {
+        const key = th.dataset.key;
+        if (sortKey === key) {
+          sortAsc = !sortAsc;
+        } else {
+          sortKey = key;
+          sortAsc = true;
+        }
+        renderJobs();
+      });
+    });
+
+    renderJobs();
+  </script>
+</body>
+</html>
