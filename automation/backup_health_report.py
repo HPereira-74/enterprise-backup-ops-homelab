@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Enterprise Backup Health Telemetry Collector & Interactive Dashboard Generator.
 
 Collects read-only backup job, repository capacity, immutability, restore point,
@@ -24,10 +23,10 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 DEFAULT_API_VERSION = "1.3-rev1"
 WARN_UTILIZATION_PCT = 80.0
@@ -57,7 +56,7 @@ def parse_bool_env(name: str, default: bool = False) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
-def format_bytes(num_bytes: int | float | None) -> str:
+def format_bytes(num_bytes: float | None) -> str:
     """Format raw byte counts into human-readable IEC units."""
     if not num_bytes or num_bytes <= 0:
         return "0 B"
@@ -77,9 +76,7 @@ def parse_iso_utc(ts: str | None) -> datetime | None:
     normalized = ts.replace("Z", "+00:00")
     try:
         dt = datetime.fromisoformat(normalized)
-        return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(
-            tzinfo=timezone.utc
-        )
+        return dt.astimezone(UTC) if dt.tzinfo else dt.replace(tzinfo=UTC)
     except ValueError:
         return None
 
@@ -92,7 +89,7 @@ def format_timestamp_pair(dt_utc: datetime) -> tuple[str, str]:
         local_dt = dt_utc.astimezone(lisbon_tz)
         tz_label = local_dt.tzname() or "WET"
         local_str = f"{local_dt.strftime('%Y-%m-%d %H:%M:%S')} {tz_label}"
-    except Exception:
+    except ZoneInfoNotFoundError:
         local_str = dt_utc.strftime("%Y-%m-%d %H:%M:%S WET")
     return utc_str, local_str
 
@@ -360,7 +357,7 @@ def collect_live_telemetry() -> dict[str, Any]:
         "/api/v1/sessions?limit=15&orderColumn=CreationTime&orderAsc=false"
     )
 
-    now_utc = datetime.now(timezone.utc)
+    now_utc = datetime.now(UTC)
     return {
         "schema_version": "1.0",
         "collected_at_utc": now_utc.isoformat(),
@@ -432,7 +429,7 @@ def compute_summary_metrics(telemetry: dict[str, Any]) -> dict[str, Any]:
     )
 
     ref_time = parse_iso_utc(telemetry.get("collected_at_utc")) or datetime.now(
-        timezone.utc
+        UTC
     )
 
     def age_label(dt: datetime | None) -> str:
@@ -577,7 +574,7 @@ def render_html_report(telemetry: dict[str, Any]) -> str:
     summary = compute_summary_metrics(telemetry)
     env = telemetry.get("environment", {})
     collected_dt = parse_iso_utc(telemetry.get("collected_at_utc")) or datetime.now(
-        timezone.utc
+        UTC
     )
     utc_str, wet_str = format_timestamp_pair(collected_dt)
     workload_rps = build_workload_rp_summary(telemetry.get("restore_points", []))
