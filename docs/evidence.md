@@ -257,6 +257,48 @@ Curated operational proof across completed lab phases. Each capture pairs an eng
 
 </details>
 
-## Upcoming Evidence Sections (Phases 6–7)
+## Phase 6: Operational Automation — Python Collector, Dashboard & GitHub Pages CI
 
-Evidence sections for **Phase 6** (`backup_health_report.py` + `daily_backup_report.html`) and **Phase 7** (Bonus Kasten K10 / Storage Telemetry) will be appended as each phase PR merges.
+<details open>
+<summary>Expand Phase 6 Evidence (5 Captures — Read-Only REST RBAC 403, Live/Offline Collector Parity, Live Dashboard & Pages CI)</summary>
+
+### 6.1 Least-Privilege REST API Identity & Negative RBAC Proof (`VEEAM01\veeam_viewer`)
+
+- **Verification Goal:** Confirm `VEEAM01\veeam_viewer` is enrolled as a Four-Eyes-approved **Veeam Backup Viewer** Service Account alongside MFA-protected human admins, and prove read-only enforcement via `POST /api/v1/jobs/{id}/stop` returning `HTTP 403 (Forbidden)`.
+- **Why It Matters:** Decoupling telemetry onto a non-interactive read-only API identity preserves TOTP MFA on `veeamadmin`, keeps SSH permanently disabled on `REPO01`, and guarantees zero blast radius if monitoring credentials are exposed.
+
+![Veeam Users and Roles showing veeam_viewer Service Account and HTTP 403 Forbidden negative RBAC test](../assets/screenshots/phase-6-automation/p6-01-veeam01-rest-api-rbac-403.png)
+
+### 6.2 Python Dual-Mode Telemetry Collector & Sanitization Check (`--live` & `--input`)
+
+- **Verification Goal:** Confirm zero-dependency `backup_health_report.py` authenticates to `VEEAM01:9419` (`1.3-rev1`) via `utf-8-sig` `.env`, exports sanitized `sample_telemetry.json` with zero `password|Bearer|token|secret` hits, and produces byte-identical `23,899`-byte HTML in both `--live` and offline `--input` modes.
+- **Why It Matters:** Deterministic offline rendering from sanitized JSON lets GitHub Actions CI smoke-test and publish the live portfolio dashboard without requiring network exposure into the private homelab.
+
+![PowerShell terminal verifying live Veeam REST collection, zero-secret sanitization check, and byte-identical offline HTML generation](../assets/screenshots/phase-6-automation/p6-02-python-live-collector-run.png)
+
+### 6.3 Standalone Interactive Health Dashboard (GitHub Pages)
+
+- **Verification Goal:** Confirm the live zero-CDN dashboard at `hpereira-74.github.io/enterprise-backup-ops-homelab/` surfaces `66.7%` job health (`2/3`), live amber `Warning · 84.6%` capacity breach on `REPO01-MinIO-S3-Immutable` (`4.6 / 29.9 GB` free), `52.5%` healthy headroom on `REPO01-Hardened-XFS`, `2/2` 7-day immutable tiers, and `18` restore points.
+- **Why It Matters:** Mirrors enterprise monitoring planes (Rubrik Security Cloud / NetApp Active IQ) by uniting capacity threshold visibility, immutability governance, and alert triage in a single morning handover view.
+
+![Live GitHub Pages interactive backup health dashboard showing KPI cards and 84.6 percent MinIO warning](../assets/screenshots/phase-6-automation/p6-03a-dashboard-kpis-repos.png)
+
+### 6.4 Interactive Job Filtering, Restore Point Hygiene & Shift Handover Triage
+
+- **Verification Goal:** Confirm working real-time search, status filter pills (`All`, `Success`, `Warning`, `Failed`), sortable columns, `18/18 Clean` malware-scanned restore points across `dc01.lab.internal` and `linux01.lab.internal`, and dynamic Morning Shift Handover notes linking `/mnt/minio` watch to `INC-001`–`INC-003`.
+- **Why It Matters:** Translates raw API payloads into actionable L1 shift-handover instructions and direct escalation playbook references.
+
+![Backup health dashboard showing interactive job filter table, 18 of 18 clean restore points, and morning shift handover triage notes](../assets/screenshots/phase-6-automation/p6-03b-dashboard-jobs-triage.png)
+
+### 6.5 Automated Ruff Lint, Smoke Test & GitHub Pages CI Pipeline
+
+- **Verification Goal:** Confirm `.github/workflows/health-report-pages.yml` passes both **Ruff Lint, Offline Smoke Test & Build** (`8s`) and **Deploy Interactive Dashboard to GitHub Pages** (`10s`, `25s` total) on `main`, publishing the live `github.io` endpoint automatically.
+- **Why It Matters:** Demonstrates ops-as-code discipline with automated Python linting, HTML output validation, least-privilege workflow permissions, and gated `main`-only production publishing.
+
+![GitHub Actions health-report-pages.yml green workflow graph deploying interactive backup report to GitHub Pages](../assets/screenshots/phase-6-automation/p6-04-github-actions-ruff-pages-ci.png)
+
+</details>
+
+## Upcoming Evidence Sections (Phase 7 Bonus)
+
+Optional **Phase 7** bonus evidence (`k3s` + PostgreSQL + Kasten K10 S3 DR & Prometheus/Grafana telemetry) will be appended if executed as a future expansion PR.
