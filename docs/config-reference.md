@@ -1,4 +1,4 @@
-# Infrastructure Config, Paths, Services & Snapshot Reference (As of Phase 5)
+# Infrastructure Config, Paths, Services & Snapshot Reference (As of Phase 6)
 
 > Companion technical reference for the **Enterprise Backup Operations, Incident Response & Automation Lab**. Stores exact service names, filesystem paths, certificates, repository parameters, and verified portfolio evidence omitted from the high-level Master Runbook.
 
@@ -64,6 +64,15 @@
   * `VEEAM01\veeam_operator` -> **Backup Operator** (standard local user; no OS `Administrators` membership).
   * `VEEAM01\veeam_sec_officer` -> **Security Administrator** (standard local user; no OS `Administrators` membership; Four-Eyes approver).
 * **Authorization Policy:** Global TOTP MFA enabled; **Four-Eyes Authorization** enabled (`Require additional approval for sensitive operations`, `7`-day automatic rejection).
+  * `VEEAM01\veeam_viewer` -> **Veeam Backup Viewer** (standard local user; no OS `Administrators` membership; flagged as **Service Account** and approved via `VEEAM01\veeam_sec_officer` Four-Eyes workflow for non-interactive read-only REST API telemetry while global TOTP MFA remains enforced on human accounts).
+
+### Phase 6 Read-Only REST API & Automation Telemetry (2026-12-14, CHG-010)
+
+* **REST API Service & Spec:** `VeeamBackupRESTSvc` (`Veeam Backup Server RESTful API Service`, `Status: Running`, `StartType: Automatic`) listening on `TCP 9419`; OpenAPI specs under `D:\Program Files\Veeam\Backup and Replication\Backup\RestApiService\specs\` supporting up to **`x-api-version: 1.3-rev1`**.
+* **Scoped Firewall Rule (`VEEAM01`):** `Veeam-REST-API-9419-Jumpbox` (`Direction: Inbound`, `TCP 9419`, `RemoteAddress: 192.168.74.1`, `Action: Allow`) restricting API polling strictly to the Laptop 2 VMnet8 management host.
+* **Read-Only Telemetry Endpoints Verified (`1.3-rev1`):** `POST /api/oauth2/token`, `GET /api/v1/jobs/states`, `GET /api/v1/backupInfrastructure/repositories/states`, `GET /api/v1/backupInfrastructure/repositories`, `GET /api/v1/restorePoints`, and `GET /api/v1/sessions`. Negative RBAC check (`POST /api/v1/jobs/{id}/stop`) verified **`HTTP 403 Forbidden`**.
+* **Automation Stack & Live Snapshot Metrics:** Python `3.15.3` (100% standard library, zero third-party `pip` packages) in `automation/backup_health_report.py`; untracked `.env` retained exclusively on Laptop 2 (`C:\VMWARE\VM\Reports\phase6-automation\.env`, parsed with `utf-8-sig`); sanitized JSON committed at `automation/sample_telemetry.json`; standalone HTML dashboard (`23,899` bytes, zero external CDNs) deployed to `https://hpereira-74.github.io/enterprise-backup-ops-homelab/` via `.github/workflows/health-report-pages.yml` (`Ruff 0.17.7` + offline smoke test + GitHub Pages).
+* **Live Captured Posture (`2026-12-14 11:52:11 UTC`):** `2/3` jobs Success (`Backup-Win-DC01`, `Backup-Lin-LINUX01`), `1` Warning/Disabled (`Copy-Offsite-MinIO-S3` in controlled pause), `REPO01-Hardened-XFS` at `52.5%` (`23.7 GB` free / `49.9 GB`, `7d` XFS `+i` + Fast Clone), `REPO01-MinIO-S3-Immutable` at `84.6%` Amber Warning (`4.6 GB` free / `29.9 GB`, `7d` S3 `COMPLIANCE`), and `18/18 Clean` restore points (`7` DC01, `11` LINUX01).
 
 ## 2. REPO01 (`192.168.74.30` — Ubuntu 24.04 LTS Server, Standalone)
 
@@ -140,8 +149,10 @@
 | `VEEAM01` | `Post-Phase4-32110-DR-Verified` | (`2026-12-07`, Cold) Encrypted `.bco`, 3 backup/copy jobs green, 3-tier named RBAC + Microsoft Authenticator TOTP MFA + 7-day Four-Eyes enabled |
 | `REPO01` | `Post-Phase4-32110-DR-Verified` | (`2026-12-07`, Cold) `DC01` + `LINUX01` immutable XFS chains (42% used) + MinIO `COMPLIANCE` S3 copy (`31,677` objects, 64% used), Fire Drill 1 verified |
 | `LINUX01` | `Post-Phase4-32110-DR-Verified` | (`2026-12-07`, Cold) `Backup-Lin-LINUX01` Active Full + CBT Incremental verified, Fire Drill 3 `/srv/appdata` FLR + `4/4 OK` SHA-256 verified |
+| `VEEAM01` | `Post-Phase6-API-Automation-Verified` | (2026-12-14, Cold) `VeeamBackupRESTSvc` active on `9419/tcp` (`1.3-rev1`), `VEEAM01\veeam_viewer` Backup Viewer Service Account approved via Four-Eyes (`403` mutation proof), scoped `Veeam-REST-API-9419-Jumpbox` (`192.168.74.1`) firewall rule, global 20% storage threshold, `Copy-Offsite-MinIO-S3` paused |
+| `REPO01` | `Post-Phase6-API-Automation-Verified` | (2026-12-14, Cold) Post-Phase-5/6 hardened state (`ssh.socket`/`ssh.service` disabled, zero SSH telemetry), `/backups` XFS at `52.5%` (`23.7 GB` free, `7d` `+i` intact) and `/mnt/minio` S3 at `84.6%` (`4.6 GB` free, `7d` `COMPLIANCE` lock intact) |
 
-## 6. Verified Portfolio Screenshot Index (Phases 1–5)
+## 6. Verified Portfolio Screenshot Index (Phases 1–6)
 
 All curated portfolio captures live under `assets/screenshots/` and are presented in [Verification Evidence Gallery](evidence.md). Intermediate setup captures (including `2.4.6_Remediation.png` and pre-lockdown captures) are archived locally outside Git.
 
@@ -203,3 +214,13 @@ All curated portfolio captures live under `assets/screenshots/` and are presente
 | `p5-07a-inc003-repo01-df-85pct.png` | `INC-003`: `REPO01` local console `df -hT /backups/` confirming `/dev/sdb1` (XFS, `50G`) pushed to `85%` (`43G` used / `7.8G` avail) via `fallocate -l 16G` |
 | `p5-07b-inc003-veeam-low-space.png` | `INC-003`: Veeam Console Backup Repositories view confirming `REPO01-Hardened-XFS` at `7.7 GB` free of `49.9 GB` (`15.4%` free / `84.6%` used, breaching `20%` threshold) with `25.2 GB` Veeam `Used Space` |
 | `p5-08-inc003-repo01-capacity-recovered.png` | `INC-003`: Veeam `Configuration Database Resynchronize` (`Status: Success`, immutability synced) confirming `REPO01-Hardened-XFS` restored to `23.7 GB` free of `49.9 GB` (`52.5%` used) after cleanup |
+
+### Phase 6 (`assets/screenshots/phase-6-automation/`)
+
+| File | Description |
+| --- | --- |
+| `p6-01-veeam01-rest-api-rbac-403.png` | Veeam Users & Roles showing 4 named accounts including `VEEAM01\veeam_viewer` (Backup Viewer Service Account) alongside PowerShell `POST /api/v1/jobs/{id}/stop` returning `HTTP 403 (Forbidden)` |
+| `p6-02-python-live-collector-run.png` | Laptop 2 terminal confirming `utf-8-sig` `.env` parsing, `--live` telemetry export to `sample_telemetry.json`, zero secret matches via `Select-String`, and byte-identical `23,899`-byte offline `--input` parity |
+| `p6-03a-dashboard-kpis-repos.png` | Live GitHub Pages dashboard (`hpereira-74.github.io/enterprise-backup-ops-homelab/`) showing 5 executive KPI cards (`66.7%` job health, `84.6%` peak repo utilization, `2/2` immutable tiers, `18` clean points) and live amber `Warning · 84.6%` bar on `REPO01-MinIO-S3-Immutable` |
+| `p6-03b-dashboard-jobs-triage.png` | Standalone dashboard interactive jobs table (search, filter pills, sortable columns), `18/18 Clean` workload restore point hygiene (`dc01.lab.internal`, `linux01.lab.internal`), and Morning Shift Handover triage notes referencing `INC-001`–`INC-003` |
+| `p6-04-github-actions-ruff-pages-ci.png` | GitHub Actions `health-report-pages.yml` green pipeline (`25s`, `1` artifact) confirming **Ruff Lint, Offline Smoke Test & Build** and **Deploy Interactive Dashboard to GitHub Pages** with live `github.io` URL |
